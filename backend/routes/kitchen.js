@@ -16,6 +16,9 @@ router.get("/orders", async (req, res) => {
         quantity,
         status,
         notes,
+        is_parcel,
+        packaging_charge,
+        variant_name,
         staff:chef_id ( id, name, employee_id ),
         menu_item_id,
         menu_items (
@@ -47,6 +50,9 @@ router.get("/orders", async (req, res) => {
           quantity,
           status,
           notes,
+          is_parcel,
+          packaging_charge,
+          variant_name,
           menu_item_id,
           menu_items (
             id,
@@ -102,6 +108,8 @@ router.get("/orders", async (req, res) => {
         id: item.id,
         menuItemId: item.menu_item_id || item.menu_items?.id,
         name: item.menu_items?.name || "Unknown Item",
+        variant_name: item.variant_name || null,
+        variantName: item.variant_name || null,
         quantity: item.quantity,
         notes: item.notes,
         status: item.status,
@@ -109,6 +117,8 @@ router.get("/orders", async (req, res) => {
         chefName: item.staff?.name || null,
         chefEmployeeId: item.staff?.employee_id || null,
         chefId: item.staff?.id || null,
+        is_parcel: Boolean(item.is_parcel),
+        packaging_charge: Number(item.packaging_charge) || 0,
       });
     });
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import {
   Search,
   ShoppingBag,
@@ -15,11 +15,78 @@ import {
   Flame,
   Leaf,
   Loader2,
+  LayoutGrid,
+  ChevronDown,
+  Check,
+  Clock,
+  UtensilsCrossed,
 } from "lucide-react";
 import Link from "next/link";
 import { useCart } from "@/context/CartContext";
 import { Dish } from "@/types/cart";
 import { getApiUrl } from "@/lib/utils";
+
+function DishImage({
+  src,
+  alt,
+  className = "w-full h-full object-cover",
+  aspect = "thumb",
+  category,
+}: {
+  src?: string | null;
+  alt: string;
+  className?: string;
+  aspect?: "thumb" | "card" | "banner";
+  category?: string;
+}) {
+  const [error, setError] = useState(false);
+
+  if (!src || error) {
+    if (aspect === "thumb") {
+      return (
+        <div className="w-full h-full bg-gradient-to-br from-stone-100 via-stone-50 to-stone-200/60 rounded-2xl border border-stone-200/60 flex flex-col items-center justify-center text-stone-300 select-none">
+          <div className="w-9 h-9 rounded-xl bg-white/90 shadow-2xs flex items-center justify-center text-stone-400">
+            <UtensilsCrossed size={18} className="text-stone-400" />
+          </div>
+        </div>
+      );
+    }
+    if (aspect === "card") {
+      return (
+        <div className="w-full h-full bg-gradient-to-br from-stone-100 via-stone-50 to-stone-200/60 flex flex-col items-center justify-center text-stone-300 group-hover:scale-105 transition-transform duration-500 select-none">
+          <div className="w-12 h-12 rounded-2xl bg-white/90 shadow-xs flex items-center justify-center text-stone-400">
+            <UtensilsCrossed size={22} className="text-stone-400" />
+          </div>
+          {category && (
+            <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider mt-2 px-2 text-center truncate max-w-full">
+              {category}
+            </span>
+          )}
+        </div>
+      );
+    }
+    return (
+      <div className="w-full h-full bg-gradient-to-br from-stone-100 via-stone-50 to-stone-200/70 flex flex-col items-center justify-center text-stone-400 py-6 select-none">
+        <div className="w-16 h-16 rounded-2xl bg-white shadow-xs flex items-center justify-center mb-2 text-stone-400">
+          <UtensilsCrossed size={30} className="text-stone-400" />
+        </div>
+        <span className="text-xs font-black uppercase tracking-wider text-stone-500">
+          {category || "Chef's Special"}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt={alt}
+      className={className}
+      onError={() => setError(true)}
+    />
+  );
+}
 
 export default function MenuPage() {
   const { cart, addToCart, updateQuantity, updateNotes, cartCount, isLoaded, tableNumber } =
@@ -42,34 +109,107 @@ export default function MenuPage() {
   // Veg only filter toggle
   const [vegOnly, setVegOnly] = useState(false);
 
-  const isParcel = Number(tableNumber) > 100;
+  // Category dropdown state
+  const [isCategoryOpen, setIsCategoryOpen] = useState(false);
+  const categoryDropdownRef = useRef<HTMLDivElement>(null);
 
-  // Sync notes when selectedDish changes
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent | TouchEvent) {
+      if (
+        categoryDropdownRef.current &&
+        !categoryDropdownRef.current.contains(event.target as Node)
+      ) {
+        setIsCategoryOpen(false);
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIsCategoryOpen(false);
+      }
+    }
+
+    if (isCategoryOpen) {
+      document.addEventListener("mousedown", handleClickOutside);
+      document.addEventListener("touchstart", handleClickOutside);
+      document.addEventListener("keydown", handleKeyDown);
+    }
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("touchstart", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isCategoryOpen]);
+
+  const isParcel = Number(tableNumber) > 100;
+  const [sheetIsParcel, setSheetIsParcel] = useState(false);
+  const [selectedVariant, setSelectedVariant] = useState<string>("");
+  const prevDishIdRef = useRef<number | null>(null);
+
+  // Initialize variant and reset state ONLY when opening a fresh dish
   useEffect(() => {
     if (selectedDish) {
-      const item = cart.find((i) => i.id === selectedDish.id);
-      setDishNotes(item?.notes || "");
+      if (prevDishIdRef.current !== selectedDish.id) {
+        prevDishIdRef.current = selectedDish.id;
+        if (selectedDish.variants && selectedDish.variants.length > 0) {
+          setSelectedVariant(selectedDish.variants[0].name);
+        } else {
+          setSelectedVariant("");
+        }
+        setSheetIsParcel(false);
+        setDishNotes("");
+      }
     } else {
+      prevDishIdRef.current = null;
+      setSelectedVariant("");
+      setSheetIsParcel(false);
       setDishNotes("");
     }
   }, [selectedDish]);
 
+  // Sync existing notes from cart if this exact item/variant/parcel is already in cart
+  useEffect(() => {
+    if (selectedDish) {
+      const item = cart.find(
+        (i) =>
+          i.id === selectedDish.id &&
+          Boolean(i.is_parcel) === Boolean(sheetIsParcel) &&
+          (i.variant_name || "") === (selectedVariant || "")
+      );
+      if (item?.notes) {
+        setDishNotes(item.notes);
+      }
+    }
+  }, [selectedDish?.id, sheetIsParcel, selectedVariant]);
+
   const handleNotesChange = (text: string) => {
     setDishNotes(text);
     if (selectedDish) {
-      const inCart = cart.find((i) => i.id === selectedDish.id);
+      const inCart = cart.find(
+        (i) =>
+          i.id === selectedDish.id &&
+          Boolean(i.is_parcel) === Boolean(sheetIsParcel) &&
+          (i.variant_name || "") === (selectedVariant || "")
+      );
       if (inCart) {
-        updateNotes(selectedDish.id, text);
+        updateNotes(selectedDish.id, text, sheetIsParcel, selectedVariant || undefined);
       }
     }
   };
 
+  const currentVariant = selectedDish?.variants?.find((v) => v.name === selectedVariant);
+  const currentPrice = currentVariant ? Number(currentVariant.price) : Number(selectedDish?.price || 0);
+
   const handleAddFromSheet = () => {
     if (!selectedDish) return;
-    addToCart(selectedDish);
-    if (dishNotes.trim()) {
-      updateNotes(selectedDish.id, dishNotes.trim());
-    }
+    addToCart(
+      selectedDish,
+      sheetIsParcel,
+      0,
+      dishNotes.trim(),
+      selectedVariant || undefined,
+      currentPrice
+    );
   };
 
   const callWaiter = async () => {
@@ -135,24 +275,48 @@ export default function MenuPage() {
     }
   }, []);
 
+  const getDishDietary = (dish: Dish) => {
+    if (dish.dietary_type) return dish.dietary_type;
+    if (dish.dietaryType) return dish.dietaryType;
+    if (dish.isVeg !== undefined) return dish.isVeg ? "veg" : "non_veg";
+    return dish.category?.toLowerCase().includes("non veg") ? "non_veg" : "veg";
+  };
+
   const filteredDishes = dishes.filter((dish) => {
-    const matchesSearch = dish.name
-      .toLowerCase()
-      .includes(search.toLowerCase()) ||
+    const matchesSearch =
+      dish.name.toLowerCase().includes(search.toLowerCase()) ||
       (dish.description && dish.description.toLowerCase().includes(search.toLowerCase()));
     
     const matchesCategory =
       selectedCategory === "All" || dish.category === selectedCategory;
 
-    const isDishVeg = dish.isVeg ?? (!dish.category?.toLowerCase().includes("non veg"));
-    const matchesVeg = !vegOnly || isDishVeg;
+    const dietary = getDishDietary(dish);
+    const matchesVeg = !vegOnly || dietary === "veg";
 
     return matchesSearch && matchesCategory && matchesVeg;
   });
 
-  const getDishQuantity = (dishId: number) => {
-    const cartItem = cart.find((item) => item.id === dishId);
-    return cartItem ? cartItem.quantity : 0;
+  const getCategoryCount = (cat: string) => {
+    return dishes.filter((dish) => {
+      const matchesSearch =
+        dish.name.toLowerCase().includes(search.toLowerCase()) ||
+        (dish.description && dish.description.toLowerCase().includes(search.toLowerCase()));
+      const dietary = getDishDietary(dish);
+      const matchesVeg = !vegOnly || dietary === "veg";
+      const matchesCategory = cat === "All" || dish.category === cat;
+      return matchesSearch && matchesCategory && matchesVeg;
+    }).length;
+  };
+
+  const getDishQuantity = (dishId: number, parcelMode?: boolean, variantName?: string) => {
+    return cart
+      .filter((item) => {
+        const matchId = item.id === dishId;
+        const matchParcel = parcelMode === undefined || Boolean(item.is_parcel) === Boolean(parcelMode);
+        const matchVariant = variantName === undefined || (item.variant_name || "") === (variantName || "");
+        return matchId && matchParcel && matchVariant;
+      })
+      .reduce((sum, item) => sum + item.quantity, 0);
   };
 
   const cartTotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
@@ -309,35 +473,136 @@ export default function MenuPage() {
         </div>
       </div>
 
-      {/* Categories Horizontal Sticky Pill Bar */}
-      <div className="sticky top-[73px] z-20 bg-[#faf9f6]/95 backdrop-blur-md py-2.5 border-b border-stone-200/40">
-        <div className="flex gap-2 overflow-x-auto px-4 sm:px-6 no-scrollbar max-w-6xl mx-auto">
-          {categories.map((cat) => {
-            const isSelected = selectedCategory === cat;
-            return (
-              <button
-                key={cat}
-                onClick={() => setSelectedCategory(cat)}
-                className={`px-4 py-2 rounded-xl font-black text-xs whitespace-nowrap transition-all duration-200 cursor-pointer ${
-                  isSelected
-                    ? "bg-stone-900 text-white shadow-md shadow-stone-900/15 scale-102"
-                    : "bg-white text-stone-600 hover:text-stone-900 border border-stone-200/80 hover:border-stone-300"
+      {/* Category Dropdown Bar (Sticky) */}
+      <div className="sticky top-[73px] z-25 bg-[#faf9f6]/95 backdrop-blur-md py-2.5 border-b border-stone-200/50">
+        <div className="px-4 sm:px-6 max-w-6xl mx-auto relative" ref={categoryDropdownRef}>
+          <button
+            type="button"
+            onClick={() => setIsCategoryOpen(!isCategoryOpen)}
+            className={`w-full flex items-center justify-between px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl border transition-all cursor-pointer select-none ${
+              selectedCategory !== "All"
+                ? "bg-orange-50/80 border-orange-300 text-orange-950 shadow-xs shadow-orange-500/10"
+                : "bg-white border-stone-200/90 text-stone-800 shadow-2xs hover:border-stone-300"
+            }`}
+            aria-expanded={isCategoryOpen}
+            aria-label="Filter menu by category"
+          >
+            {/* Left: Category Icon + Label + Current Selection + Count */}
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div
+                className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                  selectedCategory !== "All"
+                    ? "bg-orange-500 text-white shadow-xs"
+                    : "bg-stone-100 text-stone-500"
                 }`}
               >
-                {cat}
-              </button>
-            );
-          })}
+                <LayoutGrid size={15} />
+              </div>
+
+              <div className="flex items-center gap-1.5 min-w-0 truncate text-left">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-stone-400 shrink-0">
+                  Category:
+                </span>
+                <span className="text-sm font-black text-stone-900 truncate">
+                  {selectedCategory === "All" ? "All Categories" : selectedCategory}
+                </span>
+                <span className="text-xs font-bold text-stone-400 shrink-0">
+                  ({filteredDishes.length})
+                </span>
+              </div>
+            </div>
+
+            {/* Right: Quick Reset (if filtered) + Chevron */}
+            <div className="flex items-center gap-1.5 shrink-0 pl-2">
+              {selectedCategory !== "All" && (
+                <span
+                  role="button"
+                  tabIndex={0}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedCategory("All");
+                  }}
+                  className="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-orange-200/70 hover:bg-orange-200 text-orange-900 transition flex items-center gap-1 cursor-pointer"
+                  title="Reset to All"
+                >
+                  <span>Reset</span>
+                  <X size={12} />
+                </span>
+              )}
+              <div className="w-6 h-6 flex items-center justify-center text-stone-400">
+                <ChevronDown
+                  size={18}
+                  className={`transition-transform duration-200 ${
+                    isCategoryOpen ? "rotate-180 text-orange-600" : ""
+                  }`}
+                />
+              </div>
+            </div>
+          </button>
+
+          {/* Custom Dropdown Menu Panel */}
+          {isCategoryOpen && (
+            <div className="absolute left-4 right-4 sm:left-6 sm:right-6 mt-2 bg-white rounded-2xl border border-stone-200 shadow-xl shadow-stone-900/10 z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+              <div className="p-2.5 border-b border-stone-100 bg-stone-50/60 flex items-center justify-between text-xs font-bold text-stone-500 px-3.5">
+                <span>Select Menu Category</span>
+                <span className="text-[11px] text-stone-400 font-medium">
+                  {categories.length - 1} categories
+                </span>
+              </div>
+
+              <div className="max-h-72 overflow-y-auto p-1.5 divide-y divide-stone-50">
+                {categories.map((cat) => {
+                  const isSelected = selectedCategory === cat;
+                  const count = getCategoryCount(cat);
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => {
+                        setSelectedCategory(cat);
+                        setIsCategoryOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left text-xs font-bold transition-all cursor-pointer ${
+                        isSelected
+                          ? "bg-orange-50 text-orange-950 font-black"
+                          : "text-stone-700 hover:bg-stone-50 hover:text-stone-950"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                          className={`w-4 h-4 rounded-md flex items-center justify-center shrink-0 ${
+                            isSelected
+                              ? "bg-orange-500 text-white"
+                              : "border border-stone-200 bg-white"
+                          }`}
+                        >
+                          {isSelected && <Check size={11} strokeWidth={3} />}
+                        </div>
+                        <span className="truncate">
+                          {cat === "All" ? "All Categories" : cat}
+                        </span>
+                      </div>
+
+                      <span
+                        className={`text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0 ml-2 ${
+                          isSelected
+                            ? "bg-orange-200/70 text-orange-900"
+                            : "bg-stone-100 text-stone-500"
+                        }`}
+                      >
+                        {count} {count === 1 ? "item" : "items"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
       {/* Menu Dishes Grid */}
-      <div className="px-4 sm:px-6 pt-5 max-w-6xl mx-auto">
-        <div className="flex justify-between items-center mb-4">
-          <p className="text-xs font-black uppercase text-stone-400 tracking-wider">
-            {selectedCategory} ({filteredDishes.length} Items)
-          </p>
-        </div>
+      <div className="px-4 sm:px-6 pt-4 max-w-6xl mx-auto">
 
         {filteredDishes.length === 0 ? (
           <div className="py-20 text-center bg-white rounded-3xl border border-stone-200/80 p-8">
@@ -367,8 +632,11 @@ export default function MenuPage() {
             <div className="flex flex-col gap-3 md:hidden">
               {filteredDishes.map((dish) => {
                 const quantity = getDishQuantity(dish.id);
-                const isDishVeg = dish.isVeg ?? (!dish.category?.toLowerCase().includes("non veg"));
                 const cartItem = cart.find((i) => i.id === dish.id);
+                const hasVariants = Boolean(dish.variants && dish.variants.length > 0);
+                const minPrice = hasVariants
+                  ? Math.min(...dish.variants!.map((v) => Number(v.price) || 0))
+                  : dish.price;
 
                 return (
                   <div
@@ -380,19 +648,30 @@ export default function MenuPage() {
                   >
                     {/* Left Column (flex-1 min-w-0 pr-2) */}
                     <div className="flex-1 min-w-0 pr-2">
-                      {/* Veg / Non-Veg Indicator + Category */}
+                      {/* Dietary Indicator + Category */}
                       <div className="flex items-center gap-2 mb-1">
-                        <div
-                          className={`w-3.5 h-3.5 border rounded-xs flex items-center justify-center shrink-0 ${
-                            isDishVeg ? "border-emerald-600" : "border-rose-600"
-                          }`}
-                        >
-                          <div
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              isDishVeg ? "bg-emerald-600" : "bg-rose-600"
-                            }`}
-                          />
-                        </div>
+                        {(() => {
+                          const diet = getDishDietary(dish);
+                          if (diet === "veg") {
+                            return (
+                              <div className="w-3.5 h-3.5 border border-emerald-600 rounded-xs flex items-center justify-center shrink-0 bg-white" title="Vegetarian">
+                                <div className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                              </div>
+                            );
+                          }
+                          if (diet === "egg") {
+                            return (
+                              <div className="w-3.5 h-3.5 border border-amber-600 rounded-xs flex items-center justify-center shrink-0 bg-white" title="Contains Egg">
+                                <div className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                              </div>
+                            );
+                          }
+                          return (
+                            <div className="w-3.5 h-3.5 border border-rose-600 rounded-xs flex items-center justify-center shrink-0 bg-white" title="Non-Vegetarian">
+                              <div className="w-1.5 h-1.5 rounded-full bg-rose-600" />
+                            </div>
+                          );
+                        })()}
                         {dish.category && (
                           <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider truncate">
                             {dish.category}
@@ -405,10 +684,19 @@ export default function MenuPage() {
                         {dish.name}
                       </h3>
 
-                      {/* Price (Directly below, no 'PRICE' label) */}
-                      <p className="font-black text-gray-900 text-sm mt-0.5">
-                        ₹{dish.price}
-                      </p>
+                      {/* Price / Multi-size */}
+                      {hasVariants ? (
+                        <p className="font-black text-gray-900 text-sm mt-0.5">
+                          From ₹{minPrice}
+                          <span className="text-[10px] text-orange-600 font-bold ml-1.5">
+                            ({dish.variants!.length} sizes)
+                          </span>
+                        </p>
+                      ) : (
+                        <p className="font-black text-gray-900 text-sm mt-0.5">
+                          ₹{dish.price}
+                        </p>
+                      )}
 
                       {/* Short 2-line Description */}
                       <p className="text-xs text-gray-500 line-clamp-2 mt-1 leading-relaxed font-normal">
@@ -426,14 +714,15 @@ export default function MenuPage() {
 
                     {/* Right Column (relative w-[108px] h-[108px] shrink-0) */}
                     <div className="relative w-[108px] h-[108px] shrink-0 mb-2">
-                      <img
-                        src={dish.image || "/dish.jpg"}
-                        alt={dish.name}
-                        className="w-full h-full object-cover rounded-2xl bg-stone-100"
-                        onError={(e) => {
-                          (e.target as HTMLImageElement).src = "/dish.jpg";
-                        }}
-                      />
+                      <div className="w-full h-full rounded-2xl overflow-hidden bg-stone-100">
+                        <DishImage
+                          src={dish.image}
+                          alt={dish.name}
+                          aspect="thumb"
+                          category={dish.category}
+                          className="w-full h-full object-cover rounded-2xl bg-stone-100"
+                        />
+                      </div>
 
                       {/* Overlapping ADD / Stepper / Out of Stock */}
                       <div
@@ -444,6 +733,18 @@ export default function MenuPage() {
                           <div className="bg-rose-50 border border-rose-200 text-rose-600 font-black text-[9px] py-1.5 rounded-xl uppercase tracking-wider text-center select-none shadow-xs">
                             Sold Out
                           </div>
+                        ) : hasVariants ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedDish(dish);
+                            }}
+                            className="w-full bg-orange-600 hover:bg-orange-700 text-white font-black text-xs py-1.5 rounded-xl shadow-md shadow-orange-600/25 active:scale-95 transition-all flex items-center justify-center gap-1 cursor-pointer"
+                          >
+                            <Plus size={13} strokeWidth={3} />
+                            <span>{quantity > 0 ? `${quantity} in Cart` : "ADD"}</span>
+                          </button>
                         ) : quantity === 0 ? (
                           <button
                             type="button"
@@ -494,7 +795,11 @@ export default function MenuPage() {
             <div className="hidden md:grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
               {filteredDishes.map((dish) => {
                 const quantity = getDishQuantity(dish.id);
-                const isDishVeg = dish.isVeg ?? (!dish.category?.toLowerCase().includes("non veg"));
+                const hasVariants = Boolean(dish.variants && dish.variants.length > 0);
+                const minPrice = hasVariants
+                  ? Math.min(...dish.variants!.map((v) => Number(v.price) || 0))
+                  : dish.price;
+                const diet = getDishDietary(dish);
 
                 return (
                   <div
@@ -505,30 +810,31 @@ export default function MenuPage() {
                     <div>
                       {/* Dish Image Container */}
                       <div className="relative rounded-2xl overflow-hidden mb-3 aspect-4/3 bg-stone-100">
-                        <img
-                          src={dish.image || "/dish.jpg"}
+                        <DishImage
+                          src={dish.image}
                           alt={dish.name}
+                          aspect="card"
+                          category={dish.category}
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                          onError={(e) => {
-                            (e.target as HTMLImageElement).src = "/dish.jpg";
-                          }}
                         />
 
                         {/* Dietary Tag Badge */}
                         <div className="absolute top-2.5 left-2.5 bg-white/95 backdrop-blur-md px-2 py-1 rounded-lg flex items-center gap-1.5 shadow-xs">
-                          <div
-                            className={`w-3 h-3 border rounded-xs flex items-center justify-center ${
-                              isDishVeg ? "border-emerald-600" : "border-rose-600"
-                            }`}
-                          >
-                            <div
-                              className={`w-1.5 h-1.5 rounded-full ${
-                                isDishVeg ? "bg-emerald-600" : "bg-rose-600"
-                              }`}
-                            />
-                          </div>
+                          {diet === "veg" ? (
+                            <div className="w-3 h-3 border border-emerald-600 rounded-xs flex items-center justify-center">
+                              <div className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                            </div>
+                          ) : diet === "egg" ? (
+                            <div className="w-3 h-3 border border-amber-600 rounded-xs flex items-center justify-center">
+                              <div className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                            </div>
+                          ) : (
+                            <div className="w-3 h-3 border border-rose-600 rounded-xs flex items-center justify-center">
+                              <div className="w-1.5 h-1.5 rounded-full bg-rose-600" />
+                            </div>
+                          )}
                           <span className="text-[10px] font-black uppercase tracking-wider text-stone-700">
-                            {isDishVeg ? "Veg" : "Non-Veg"}
+                            {diet === "veg" ? "Veg" : diet === "egg" ? "Egg" : "Non-Veg"}
                           </span>
                         </div>
 
@@ -560,12 +866,23 @@ export default function MenuPage() {
                       </div>
                     </div>
 
-                    {/* Price & Action Row (no uppercase 'PRICE' label) */}
+                    {/* Price & Action Row */}
                     <div className="px-1 pt-3 border-t border-stone-100 flex items-center justify-between gap-2 mt-auto">
                       <div>
-                        <span className="text-lg font-black text-stone-900">
-                          ₹{dish.price}
-                        </span>
+                        {hasVariants ? (
+                          <div>
+                            <span className="text-lg font-black text-stone-900 block leading-tight">
+                              From ₹{minPrice}
+                            </span>
+                            <span className="text-[10px] text-orange-600 font-bold block mt-0.5">
+                              {dish.variants!.length} sizes
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-lg font-black text-stone-900">
+                            ₹{dish.price}
+                          </span>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
@@ -585,6 +902,18 @@ export default function MenuPage() {
                           <span className="bg-rose-50 border border-rose-200 text-rose-600 font-black text-[10px] px-2.5 py-2 rounded-xl uppercase tracking-wider select-none">
                             Sold Out
                           </span>
+                        ) : hasVariants ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedDish(dish);
+                            }}
+                            className="bg-orange-600 hover:bg-orange-700 text-white font-black text-xs px-3.5 py-2.5 rounded-xl shadow-xs hover:shadow-md hover:shadow-orange-600/20 active:scale-90 transition-all flex items-center gap-1 cursor-pointer"
+                          >
+                            <Plus size={14} strokeWidth={3} />
+                            <span>{quantity > 0 ? `${quantity} in Cart` : "ADD"}</span>
+                          </button>
                         ) : quantity === 0 ? (
                           <button
                             type="button"
@@ -686,37 +1015,41 @@ export default function MenuPage() {
 
             <div className="p-5 sm:p-6 flex-1 overflow-y-auto">
               {/* Large Dish Image */}
-              <div className="relative rounded-2xl overflow-hidden aspect-16/10 mb-4 bg-stone-100">
-                <img
-                  src={selectedDish.image || "/dish.jpg"}
+              <div className="relative rounded-2xl overflow-hidden aspect-16/10 mb-4 bg-stone-100 border border-stone-200/60">
+                <DishImage
+                  src={selectedDish.image}
                   alt={selectedDish.name}
+                  aspect="banner"
+                  category={selectedDish.category}
                   className="w-full h-full object-cover"
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).src = "/dish.jpg";
-                  }}
                 />
 
-                {/* Veg / Non-Veg tag on photo */}
+                {/* Dietary tag on photo */}
                 <div className="absolute top-2.5 left-2.5 bg-white/95 backdrop-blur-md px-2.5 py-1 rounded-lg flex items-center gap-1.5 shadow-xs">
-                  <div
-                    className={`w-3.5 h-3.5 border rounded-xs flex items-center justify-center ${
-                      (selectedDish.isVeg ?? !selectedDish.category?.toLowerCase().includes("non veg"))
-                        ? "border-emerald-600"
-                        : "border-rose-600"
-                    }`}
-                  >
-                    <div
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        (selectedDish.isVeg ?? !selectedDish.category?.toLowerCase().includes("non veg"))
-                          ? "bg-emerald-600"
-                          : "bg-rose-600"
-                      }`}
-                    />
-                  </div>
+                  {(() => {
+                    const diet = getDishDietary(selectedDish);
+                    if (diet === "veg") {
+                      return (
+                        <div className="w-3.5 h-3.5 border border-emerald-600 rounded-xs flex items-center justify-center shrink-0 bg-white" title="Vegetarian">
+                          <div className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                        </div>
+                      );
+                    }
+                    if (diet === "egg") {
+                      return (
+                        <div className="w-3.5 h-3.5 border border-amber-600 rounded-xs flex items-center justify-center shrink-0 bg-white" title="Contains Egg">
+                          <div className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className="w-3.5 h-3.5 border border-rose-600 rounded-xs flex items-center justify-center shrink-0 bg-white" title="Non-Vegetarian">
+                        <div className="w-1.5 h-1.5 rounded-full bg-rose-600" />
+                      </div>
+                    );
+                  })()}
                   <span className="text-[10px] font-black uppercase tracking-wider text-stone-700">
-                    {(selectedDish.isVeg ?? !selectedDish.category?.toLowerCase().includes("non veg"))
-                      ? "Veg"
-                      : "Non-Veg"}
+                    {getDishDietary(selectedDish) === "veg" ? "Veg" : getDishDietary(selectedDish) === "egg" ? "Egg" : "Non-Veg"}
                   </span>
                 </div>
 
@@ -728,7 +1061,7 @@ export default function MenuPage() {
               </div>
 
               {/* Category & Title & Price */}
-              <div className="flex justify-between items-start gap-3 mb-2">
+              <div className="flex justify-between items-start gap-3 mb-1">
                 <div>
                   <span className="text-[10px] font-black uppercase tracking-wider text-orange-600 block mb-0.5">
                     {selectedDish.category}
@@ -737,16 +1070,115 @@ export default function MenuPage() {
                     {selectedDish.name}
                   </h2>
                 </div>
-                <span className="text-2xl font-black text-stone-900 shrink-0">
-                  ₹{selectedDish.price}
+                <div className="text-right shrink-0">
+                  <span className="text-2xl font-black text-stone-900 block leading-tight">
+                    ₹{currentPrice}
+                  </span>
+                  {selectedDish.variants && selectedDish.variants.length > 0 && selectedVariant && (
+                    <span className="text-[10px] font-bold text-orange-600 uppercase tracking-wider block">
+                      {selectedVariant}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Metadata Badges (Spice & Prep Time) */}
+              <div className="flex items-center gap-2 mb-3">
+                {selectedDish.spice_level && (
+                  <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-700">
+                    {selectedDish.spice_level === "none"
+                      ? "Mild 0/3"
+                      : selectedDish.spice_level === "mild"
+                      ? "🌶️ Mild"
+                      : selectedDish.spice_level === "spicy"
+                      ? "🌶️🌶️ Spicy"
+                      : "🌶️ Medium"}
+                  </span>
+                )}
+                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-700 flex items-center gap-1">
+                  <Clock size={12} />
+                  ~{selectedDish.prep_time_mins || 15} mins prep
                 </span>
               </div>
 
               {/* Full Untruncated Description */}
-              <p className="text-stone-600 text-xs sm:text-sm leading-relaxed mb-5 font-normal">
+              <p className="text-stone-600 text-xs sm:text-sm leading-relaxed mb-4 font-normal">
                 {selectedDish.description ||
                   "Prepared fresh to order by our master chefs with regional seasonings and authentic ingredients."}
               </p>
+
+              {/* Portion Sizes Selector Pills (Multi-variants) */}
+              {selectedDish.variants && selectedDish.variants.length > 0 && (
+                <div className="bg-stone-50 p-3.5 rounded-2xl border border-stone-200/80 mb-3">
+                  <label className="text-[11px] font-black uppercase tracking-wider text-stone-600 block mb-2">
+                    Choose Portion Size
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {selectedDish.variants.map((v) => {
+                      const isSel = selectedVariant === v.name;
+                      const varQty = getDishQuantity(selectedDish.id, sheetIsParcel, v.name);
+                      return (
+                        <button
+                          key={v.name}
+                          type="button"
+                          onClick={() => setSelectedVariant(v.name)}
+                          className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex justify-between items-center ${
+                            isSel
+                              ? "bg-white border-orange-500 shadow-xs ring-1 ring-orange-500"
+                              : "bg-white/80 border-stone-200 hover:border-stone-300"
+                          }`}
+                        >
+                          <div>
+                            <span className="text-xs font-black text-stone-900 block leading-tight">
+                              {v.name}
+                            </span>
+                            {varQty > 0 && (
+                              <span className="text-[10px] text-orange-600 font-bold block mt-0.5">
+                                ({varQty} in cart)
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-sm font-black text-stone-900">₹{v.price}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Pack as Parcel Toggle */}
+              {!isParcel && (
+                <div className="bg-stone-50 p-3.5 rounded-2xl border border-stone-200/80 mb-3 flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <div
+                      className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors ${
+                        sheetIsParcel ? "bg-purple-100 text-purple-700" : "bg-stone-200/70 text-stone-600"
+                      }`}
+                    >
+                      <ShoppingBag size={16} />
+                    </div>
+                    <div>
+                      <h4 className="text-xs font-black text-stone-900 leading-tight">
+                        Pack as Parcel (Takeaway)
+                      </h4>
+                      <p className="text-[10px] text-stone-500 font-medium">
+                        Packed in sealed containers to take home
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSheetIsParcel(!sheetIsParcel)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
+                      sheetIsParcel
+                        ? "bg-purple-600 text-white shadow-xs"
+                        : "bg-white text-stone-600 border border-stone-200 hover:bg-stone-100"
+                    }`}
+                  >
+                    {sheetIsParcel ? "✓ Parcel" : "Dine-In"}
+                  </button>
+                </div>
+              )}
 
               {/* Chef Notes / Special Instructions Input */}
               <div className="bg-stone-50 p-3.5 rounded-2xl border border-stone-200/80 mb-2">
@@ -773,41 +1205,88 @@ export default function MenuPage() {
                 <div className="w-full bg-rose-50 border border-rose-200 text-rose-600 py-3.5 rounded-2xl font-black text-xs uppercase tracking-wider text-center select-none">
                   Item Out of Stock
                 </div>
-              ) : getDishQuantity(selectedDish.id) === 0 ? (
-                <button
-                  type="button"
-                  onClick={handleAddFromSheet}
-                  className="w-full bg-orange-600 hover:bg-orange-700 text-white py-3.5 rounded-2xl font-black text-sm tracking-wide shadow-lg shadow-orange-600/25 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Plus size={18} strokeWidth={3} />
-                  <span>Add to Cart — ₹{selectedDish.price}</span>
-                </button>
-              ) : (
-                <div className="flex items-center justify-between bg-stone-100 rounded-2xl p-2 border border-stone-200">
-                  <button
-                    type="button"
-                    onClick={() => updateQuantity(selectedDish.id, -1)}
-                    className="bg-white text-stone-800 p-2.5 rounded-xl shadow-xs hover:bg-stone-50 transition active:scale-90 cursor-pointer"
-                  >
-                    <Minus size={18} strokeWidth={3} />
-                  </button>
-                  <div className="flex flex-col items-center">
-                    <span className="text-[10px] font-black text-stone-400 uppercase tracking-widest">
-                      In Cart ({getDishQuantity(selectedDish.id)})
-                    </span>
-                    <span className="text-lg font-black text-stone-900">
-                      ₹{selectedDish.price * getDishQuantity(selectedDish.id)}
-                    </span>
+              ) : (() => {
+                const activeQty = getDishQuantity(
+                  selectedDish.id,
+                  sheetIsParcel,
+                  selectedDish.variants && selectedDish.variants.length > 0 ? selectedVariant : undefined
+                );
+
+                if (activeQty === 0) {
+                  return (
+                    <button
+                      type="button"
+                      onClick={handleAddFromSheet}
+                      className={`w-full py-3.5 rounded-2xl font-black text-sm tracking-wide shadow-lg active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer text-white ${
+                        sheetIsParcel
+                          ? "bg-purple-600 hover:bg-purple-700 shadow-purple-600/25"
+                          : "bg-orange-600 hover:bg-orange-700 shadow-orange-600/25"
+                      }`}
+                    >
+                      <Plus size={18} strokeWidth={3} />
+                      <span>
+                        Add to Cart ({sheetIsParcel ? "Parcel" : "Dine-In"})
+                        {selectedVariant ? ` • ${selectedVariant}` : ""} — ₹{currentPrice}
+                      </span>
+                    </button>
+                  );
+                }
+
+                return (
+                  <div className="flex items-center justify-between bg-stone-100 rounded-2xl p-2 border border-stone-200">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateQuantity(
+                          selectedDish.id,
+                          -1,
+                          sheetIsParcel,
+                          selectedDish.variants && selectedDish.variants.length > 0 ? selectedVariant : undefined
+                        )
+                      }
+                      className="bg-white text-stone-800 p-2.5 rounded-xl shadow-xs hover:bg-stone-50 transition active:scale-90 cursor-pointer"
+                    >
+                      <Minus size={18} strokeWidth={3} />
+                    </button>
+                    <div className="flex flex-col items-center">
+                      <span className="text-[10px] font-black text-stone-400 uppercase tracking-widest flex items-center gap-1">
+                        <span>In Cart ({activeQty})</span>
+                        {selectedVariant && (
+                          <span className="text-[9px] font-black text-orange-600 bg-orange-100 px-1 rounded">
+                            {selectedVariant}
+                          </span>
+                        )}
+                        {sheetIsParcel && (
+                          <span className="text-[9px] font-black text-purple-700 bg-purple-100 px-1 rounded">
+                            Parcel
+                          </span>
+                        )}
+                      </span>
+                      <span className="text-lg font-black text-stone-900">
+                        ₹{currentPrice * activeQty}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateQuantity(
+                          selectedDish.id,
+                          1,
+                          sheetIsParcel,
+                          selectedDish.variants && selectedDish.variants.length > 0 ? selectedVariant : undefined
+                        )
+                      }
+                      className={`p-2.5 rounded-xl shadow-xs transition active:scale-90 cursor-pointer text-white ${
+                        sheetIsParcel
+                          ? "bg-purple-600 hover:bg-purple-700"
+                          : "bg-orange-600 hover:bg-orange-700"
+                      }`}
+                    >
+                      <Plus size={18} strokeWidth={3} />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => updateQuantity(selectedDish.id, 1)}
-                    className="bg-orange-600 text-white p-2.5 rounded-xl shadow-xs hover:bg-orange-700 transition active:scale-90 cursor-pointer"
-                  >
-                    <Plus size={18} strokeWidth={3} />
-                  </button>
-                </div>
-              )}
+                );
+              })()}
             </div>
           </div>
         </div>

@@ -101,11 +101,15 @@ router.get("/:sessionId/sync", async (req, res) => {
           id,
           serve_number,
           order_items (
+            id,
             menu_item_id,
             quantity,
             price,
             notes,
             status,
+            is_parcel,
+            packaging_charge,
+            variant_name,
             menu_items (name)
           )
         )
@@ -133,13 +137,18 @@ router.get("/:sessionId/sync", async (req, res) => {
               serveTotal += Number(item.price) * item.quantity;
             }
             return {
-              id: item.menu_item_id, 
+              id: item.menu_item_id,
+              order_item_id: item.id,
               name: item.menu_items?.name || "Unknown Item",
               price: item.price,
               quantity: item.quantity,
               notes: item.notes,
               status: isOutOfStock ? "out_of_stock" : item.status,
-              isOutOfStock: isOutOfStock
+              isOutOfStock: isOutOfStock,
+              is_parcel: Boolean(item.is_parcel),
+              packaging_charge: Number(item.packaging_charge) || 0,
+              variant_name: item.variant_name || null,
+              variantName: item.variant_name || null,
             };
           });
 
@@ -273,7 +282,10 @@ router.post("/:sessionId/orders", async (req, res) => {
       price: item.price,
       serve_id: serveId,
       notes: item.notes || null,
-      status: item.status || "waiting_confirmation"
+      status: item.status || "waiting_confirmation",
+      is_parcel: Boolean(item.is_parcel),
+      packaging_charge: Number(item.packaging_charge) || 0,
+      variant_name: item.variant_name || item.variantName || null,
     }));
 
     const { error: itemsErr } = await supabase

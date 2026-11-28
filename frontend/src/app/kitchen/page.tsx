@@ -34,6 +34,10 @@ interface KitchenItem {
   chefName?: string | null;
   chefEmployeeId?: string | null;
   chefId?: string | null;
+  is_parcel?: boolean;
+  packaging_charge?: number;
+  variant_name?: string | null;
+  variantName?: string | null;
 }
 
 interface KitchenTicket {
@@ -359,8 +363,11 @@ export default function KitchenDashboard() {
     filteredTickets.forEach((ticket) => {
       ticket.items.forEach((item) => {
         if (item.status === "pending" || item.status === "preparing") {
-          if (!totals[item.name]) {
-            totals[item.name] = {
+          const vName = item.variant_name || (item as any).variantName;
+          const displayKey = vName ? `${item.name} (${vName})` : item.name;
+
+          if (!totals[displayKey]) {
+            totals[displayKey] = {
               totalQuantity: 0,
               destinations: [],
               idsToUpdate: [],
@@ -368,17 +375,17 @@ export default function KitchenDashboard() {
               chefs: [],
             };
           }
-          totals[item.name].totalQuantity += item.quantity;
-          totals[item.name].destinations.push(
+          totals[displayKey].totalQuantity += item.quantity;
+          totals[displayKey].destinations.push(
             `T${ticket.tableNumber} (${item.quantity})`
           );
-          totals[item.name].idsToUpdate.push(item.id);
+          totals[displayKey].idsToUpdate.push(item.id);
 
-          if (item.chefName && !totals[item.name].chefs.includes(item.chefName)) {
-            totals[item.name].chefs.push(item.chefName);
+          if (item.chefName && !totals[displayKey].chefs.includes(item.chefName)) {
+            totals[displayKey].chefs.push(item.chefName);
           }
 
-          if (item.status === "preparing") totals[item.name].status = "preparing";
+          if (item.status === "preparing") totals[displayKey].status = "preparing";
         }
       });
     });
@@ -605,15 +612,27 @@ export default function KitchenDashboard() {
                               {item.quantity}×
                             </span>
                             <div>
-                              <h3
-                                className={`text-sm font-black leading-snug ${
-                                  item.status === "ready"
-                                    ? "line-through text-stone-400"
-                                    : "text-stone-900"
-                                }`}
-                              >
-                                {item.name}
-                              </h3>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <h3
+                                  className={`text-sm font-black leading-snug ${
+                                    item.status === "ready"
+                                      ? "line-through text-stone-400"
+                                      : "text-stone-900"
+                                  }`}
+                                >
+                                  {item.name}
+                                </h3>
+                                {(item.variant_name || (item as any).variantName) && (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-orange-100 text-orange-800 border border-orange-300 shadow-2xs">
+                                    {item.variant_name || (item as any).variantName}
+                                  </span>
+                                )}
+                                {item.is_parcel && (
+                                  <span className="inline-flex items-center gap-1 bg-purple-600 text-white text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md shadow-xs animate-pulse">
+                                    <ShoppingBag size={11} /> PARCEL
+                                  </span>
+                                )}
+                              </div>
 
                               {/* Which Chef is cooking this dish badge */}
                               {item.chefName && (

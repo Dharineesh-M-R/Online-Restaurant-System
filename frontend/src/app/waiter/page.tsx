@@ -40,12 +40,16 @@ import { useRouter } from "next/navigation";
 interface ReadyItem {
   id: string;
   name: string;
+  variant_name?: string | null;
+  variantName?: string | null;
   quantity: number;
   tableNumber: number;
   serveNumber: number;
   chefName?: string | null;
   chefEmployeeId?: string | null;
   isParcel?: boolean;
+  is_parcel?: boolean;
+  packaging_charge?: number;
   paymentStatus?: "paid" | "pending" | "failed" | string;
 }
 
@@ -65,6 +69,12 @@ interface TableStatus {
     name: string;
     employeeId: string;
   } | null;
+  id?: string;
+  zone_id?: string | null;
+  zone?: { id: string; name: string; color: string } | null;
+  capacity?: number;
+  table_type?: "dine_in" | "parcel";
+  is_active?: boolean;
 }
 
 interface OrderSummaryItem {
@@ -75,6 +85,10 @@ interface OrderSummaryItem {
   isOutOfStock?: boolean;
   serve: number;
   notes?: string;
+  is_parcel?: boolean;
+  packaging_charge?: number;
+  variant_name?: string | null;
+  variantName?: string | null;
 }
 
 interface TabInfo {
@@ -123,6 +137,8 @@ export default function WaiterDashboard() {
   const [activeTab, setActiveTab] = useState<"tasks" | "tables">("tasks");
   const [readyItems, setReadyItems] = useState<ReadyItem[]>([]);
   const [floorTables, setFloorTables] = useState<TableStatus[]>([]);
+  const [floorZones, setFloorZones] = useState<{ id: string; name: string; color: string }[]>([]);
+  const [selectedFloorZone, setSelectedFloorZone] = useState<string>("all");
   const [loading, setLoading] = useState(true);
   const [, setTick] = useState(0);
 
@@ -147,15 +163,28 @@ export default function WaiterDashboard() {
 
   // Method A: Waiter Mini-POS State
   const [showMiniPosModal, setShowMiniPosModal] = useState(false);
-  const [menuItems, setMenuItems] = useState<{ id: number; name: string; price: number; category: string; isAvailable?: boolean }[]>([]);
-  const [miniPosCart, setMiniPosCart] = useState<{ menuItemId: number; name: string; price: number; quantity: number }[]>([]);
+  const [menuItems, setMenuItems] = useState<{ id: number; name: string; price: number; category: string; isAvailable?: boolean; variants?: { name: string; price: number | string }[] }[]>([]);
+  const [miniPosCart, setMiniPosCart] = useState<{ menuItemId: number; name: string; price: number; quantity: number; variant_name?: string | null; variantName?: string | null }[]>([]);
   const [posCategoryFilter, setPosCategoryFilter] = useState("All");
   const [posSearch, setPosSearch] = useState("");
   const [isSubmittingPosOrder, setIsSubmittingPosOrder] = useState(false);
 
   // Fast Order Entry State (Inside Table Details modal)
+  interface WaiterCartItem {
+    cartKey: string;
+    id: number;
+    name: string;
+    price: number;
+    quantity: number;
+    is_parcel: boolean;
+    packaging_charge?: number;
+    variant_name?: string | null;
+    variantName?: string | null;
+  }
   const [isOrderingMode, setIsOrderingMode] = useState(false);
-  const [waiterCart, setWaiterCart] = useState<{ id: number; name: string; price: number; quantity: number }[]>([]);
+  const [waiterCart, setWaiterCart] = useState<WaiterCartItem[]>([]);
+  const [posIsParcelMode, setPosIsParcelMode] = useState(false);
+  const [showCartReview, setShowCartReview] = useState(false);
 
   const [showPaymentModal, setShowPaymentModal] = useState(false);
 
@@ -226,10 +255,22 @@ export default function WaiterDashboard() {
     } catch (err) {}
   }, [apiUrl]);
 
+  const fetchFloorZones = useCallback(async () => {
+    try {
+      const res = await fetch(`${apiUrl}/management/floor/zones`);
+      if (res.ok) {
+        const data = await res.json();
+        setFloorZones(data.zones || []);
+      }
+    } catch {}
+  }, [apiUrl]);
+
   const viewTableDetails = async (tableNum: number, isOccupied: boolean, targetSessionId?: string) => {
     setSelectedTable(tableNum);
     setIsOrderingMode(false);
     setWaiterCart([]);
+    setPosIsParcelMode(tableNum > 100);
+    setShowCartReview(false);
     if (!isOccupied) {
       setTableOrders([]);
       setActiveSessionId(null);
@@ -349,6 +390,8 @@ export default function WaiterDashboard() {
             name: i.name,
             price: i.price,
             quantity: i.quantity,
+            variant_name: i.variant_name || i.variantName || null,
+            variantName: i.variant_name || i.variantName || null,
           })),
         }),
       });
@@ -366,24 +409,93 @@ export default function WaiterDashboard() {
     }
   };
 
-  const addToWaiterCart = (menuItem: { id: number; name: string; price: number }) => {
+  const addToWaiterCart = (
+    menuItem: { id: number; name: string; price: number },
+    asParcel?: boolean,
+    variantName?: string,
+    variantPrice?: number
+  ) => {
+    const isParcel = asParcel !== undefined ? asParcel : posIsParcelMode;
+    const finalPrice = variantPrice !== undefined ? Number(variantPrice) : menuItem.price;
+    const key = `${menuItem.id}_${variantName || "base"}_${isParcel ? "parcel" : "dinein"}`;
+
     setWaiterCart((prev) => {
-      const existing = prev.find((item) => item.id === menuItem.id);
+      const existing = prev.find((item) => item.cartKey === key);
       if (existing) {
         return prev.map((item) =>
-          item.id === menuItem.id ? { ...item, quantity: item.quantity + 1 } : item
+          item.cartKey === key ? { ...item, quantity: item.quantity + 1 } : item
         );
       }
-      return [...prev, { id: menuItem.id, name: menuItem.name, price: menuItem.price, quantity: 1 }];
+      return [
+        ...prev,
+        {
+          cartKey: key,
+          id: menuItem.id,
+          name: menuItem.name,
+          price: finalPrice,
+          quantity: 1,
+          is_parcel: isParcel,
+          packaging_charge: 0,
+          variant_name: variantName || null,
+          variantName: variantName || null,
+        },
+      ];
     });
   };
 
-  const updateWaiterCartQuantity = (id: number, delta: number) => {
+  const updateWaiterCartQuantity = (cartKey: string, delta: number) => {
     setWaiterCart((prev) =>
       prev
-        .map((item) => (item.id === id ? { ...item, quantity: item.quantity + delta } : item))
+        .map((item) =>
+          item.cartKey === cartKey ? { ...item, quantity: item.quantity + delta } : item
+        )
         .filter((item) => item.quantity > 0)
     );
+  };
+
+  const toggleItemParcel = (cartKey: string) => {
+    setWaiterCart((prev) => {
+      const item = prev.find((i) => i.cartKey === cartKey);
+      if (!item) return prev;
+      const targetIsParcel = !item.is_parcel;
+      const targetKey = `${item.id}_${item.variant_name || "base"}_${targetIsParcel ? "parcel" : "dinein"}`;
+      const existingTarget = prev.find((i) => i.cartKey === targetKey);
+
+      if (existingTarget) {
+        return prev
+          .filter((i) => i.cartKey !== cartKey)
+          .map((i) =>
+            i.cartKey === targetKey ? { ...i, quantity: i.quantity + item.quantity } : i
+          );
+      } else {
+        return prev.map((i) =>
+          i.cartKey === cartKey
+            ? { ...i, cartKey: targetKey, is_parcel: targetIsParcel }
+            : i
+        );
+      }
+    });
+  };
+
+  const toggleAllCartParcel = (makeParcel: boolean) => {
+    setPosIsParcelMode(makeParcel);
+    setWaiterCart((prev) => {
+      const itemMap = new Map<string, WaiterCartItem>();
+      for (const item of prev) {
+        const targetKey = `${item.id}_${item.variant_name || "base"}_${makeParcel ? "parcel" : "dinein"}`;
+        const existing = itemMap.get(targetKey);
+        if (existing) {
+          existing.quantity += item.quantity;
+        } else {
+          itemMap.set(targetKey, {
+            ...item,
+            cartKey: targetKey,
+            is_parcel: makeParcel,
+          });
+        }
+      }
+      return Array.from(itemMap.values());
+    });
   };
 
   const handleSendToKitchen = async () => {
@@ -403,6 +515,10 @@ export default function WaiterDashboard() {
             price: i.price,
             quantity: i.quantity,
             notes: "",
+            is_parcel: Boolean(i.is_parcel),
+            packaging_charge: Number(i.packaging_charge) || 0,
+            variant_name: i.variant_name || i.variantName || null,
+            variantName: i.variant_name || i.variantName || null,
           })),
         }),
       });
@@ -411,6 +527,7 @@ export default function WaiterDashboard() {
         const respData = await res.json().catch(() => ({}));
         setWaiterCart([]);
         setIsOrderingMode(false);
+        setShowCartReview(false);
         await viewTableDetails(selectedTable, true, respData.sessionId || activeSessionId || undefined);
         await fetchFloorPlan();
         fetchTasks();
@@ -429,6 +546,7 @@ export default function WaiterDashboard() {
   useEffect(() => {
     fetchTasks();
     fetchFloorPlan();
+    fetchFloorZones();
     const interval = setInterval(() => {
       fetchTasks();
       fetchFloorPlan();
@@ -438,7 +556,7 @@ export default function WaiterDashboard() {
       clearInterval(interval);
       clearInterval(tickInterval);
     };
-  }, [fetchTasks, fetchFloorPlan]);
+  }, [fetchTasks, fetchFloorPlan, fetchFloorZones]);
 
   // Audio Notification Triggers (New Orders, Ready Runner Tasks, Bill Requests)
   useEffect(() => {
@@ -788,9 +906,21 @@ export default function WaiterDashboard() {
                               {item.quantity}×
                             </span>
                             <div>
-                              <p className="font-bold text-xs text-stone-900 leading-tight">
-                                {item.name}
-                              </p>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <p className="font-bold text-xs text-stone-900 leading-tight">
+                                  {item.name}
+                                </p>
+                                {(item.variant_name || item.variantName) && (
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-orange-100 text-orange-800 border border-orange-200">
+                                    {item.variant_name || item.variantName}
+                                  </span>
+                                )}
+                                {(item.is_parcel || item.isParcel) && (
+                                  <span className="text-[9px] font-black uppercase text-purple-700 bg-purple-100 border border-purple-200 px-1.5 py-0.2 rounded-md flex items-center gap-0.5">
+                                    <ShoppingBag size={10} /> Parcel
+                                  </span>
+                                )}
+                              </div>
                               <div className="flex items-center gap-2 mt-0.5">
                                 {!isParcel && (
                                   <span className="text-[10px] font-bold text-stone-400">
@@ -846,9 +976,61 @@ export default function WaiterDashboard() {
 
         {/* TAB 2: FLOOR PLAN GRID (With Waiter monitoring & Claim action) */}
         {activeTab === "tables" && (
-          <div className="animate-in fade-in duration-200">
+          <div className="animate-in fade-in duration-200 space-y-3">
+            {/* Zone Filter Pills for Waiter */}
+            {floorZones.length > 0 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedFloorZone("all")}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-black transition whitespace-nowrap cursor-pointer ${
+                    selectedFloorZone === "all"
+                      ? "bg-stone-900 text-white shadow-xs"
+                      : "bg-white text-stone-600 border border-stone-200/80 hover:bg-stone-50"
+                  }`}
+                >
+                  All Tables ({floorTables.length})
+                </button>
+                {floorZones.map((z) => {
+                  const isSelected = selectedFloorZone === z.id;
+                  const count = floorTables.filter((t) => t.zone_id === z.id).length;
+                  return (
+                    <button
+                      key={z.id}
+                      type="button"
+                      onClick={() => setSelectedFloorZone(z.id)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-black transition whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+                        isSelected
+                          ? "text-white shadow-xs"
+                          : "bg-white text-stone-700 border border-stone-200/80 hover:bg-stone-50"
+                      }`}
+                      style={isSelected ? { backgroundColor: z.color } : {}}
+                    >
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: isSelected ? "#ffffff" : z.color }}
+                      />
+                      <span>{z.name}</span>
+                      <span
+                        className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                          isSelected ? "bg-white/25 text-white" : "bg-stone-100 text-stone-500"
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             <div className="grid grid-cols-3 gap-3">
-              {floorTables.map((table) => {
+              {floorTables
+                .filter((table) => {
+                  if (selectedFloorZone === "all") return true;
+                  return table.zone_id === selectedFloorZone;
+                })
+                .map((table) => {
                 const isParcel = table.number > 100;
                 const isBilled = table.sessionStatus?.startsWith("billed");
                 const isAssignedToMe = table.assignedWaiter && currentStaff?.employeeId === table.assignedWaiter.employeeId;
@@ -966,6 +1148,21 @@ export default function WaiterDashboard() {
                         >
                           {table.number}
                         </span>
+
+                        {/* Subtle Capacity & Zone Indicator */}
+                        <div className="flex items-center gap-1 mt-0.5">
+                          {table.zone && (
+                            <span
+                              className="w-1.5 h-1.5 rounded-full shrink-0"
+                              style={{ backgroundColor: table.zone.color }}
+                              title={`Zone: ${table.zone.name}`}
+                            />
+                          )}
+                          <span className="text-[8px] font-bold text-stone-400">
+                            {table.capacity || 4} Seats
+                          </span>
+                        </div>
+
                         {table.isOccupied && (
                           <div
                             className="flex items-center gap-0.5 text-[8px] font-black text-amber-900 bg-amber-50/90 border border-amber-200/80 px-1 py-0.2 rounded mt-1 shadow-2xs"
@@ -1154,7 +1351,7 @@ export default function WaiterDashboard() {
 
             {isOrderingMode ? (
               <div className="flex flex-col flex-1 overflow-hidden">
-                {/* Search & Category Filter */}
+                {/* Search, Category Filter & Parcel Toggle */}
                 <div className="pb-3 border-b border-stone-100 space-y-2">
                   <div className="relative">
                     <Search className="absolute left-3 top-2.5 text-stone-400" size={15} />
@@ -1181,10 +1378,38 @@ export default function WaiterDashboard() {
                       </button>
                     ))}
                   </div>
+
+                  {/* Dine-In vs Parcel Mode Switcher */}
+                  <div className="flex items-center justify-between p-1 bg-stone-100 rounded-2xl border border-stone-200/80">
+                    <button
+                      type="button"
+                      onClick={() => toggleAllCartParcel(false)}
+                      className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                        !posIsParcelMode
+                          ? "bg-white text-stone-900 shadow-xs border border-stone-200/60"
+                          : "text-stone-500 hover:text-stone-800"
+                      }`}
+                    >
+                      <Utensils size={13} className={!posIsParcelMode ? "text-orange-600" : "text-stone-400"} />
+                      <span>🍽️ Dine-In</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleAllCartParcel(true)}
+                      className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                        posIsParcelMode
+                          ? "bg-purple-600 text-white shadow-xs"
+                          : "text-stone-500 hover:text-stone-800"
+                      }`}
+                    >
+                      <ShoppingBag size={13} className={posIsParcelMode ? "text-white" : "text-purple-600"} />
+                      <span>🛍️ Pack as Parcel</span>
+                    </button>
+                  </div>
                 </div>
 
                 {/* Dishes List */}
-                <div className="flex-1 max-h-[46vh] overflow-y-auto py-2 space-y-2 pr-1">
+                <div className="flex-1 max-h-[44vh] overflow-y-auto py-2 space-y-2 pr-1">
                   {menuItems
                     .filter((item) => {
                       const matchSearch = item.name.toLowerCase().includes(posSearch.toLowerCase());
@@ -1192,31 +1417,186 @@ export default function WaiterDashboard() {
                       return matchSearch && matchCat;
                     })
                     .map((dish) => {
-                      const inCart = waiterCart.find((c) => c.id === dish.id);
-                      const qty = inCart?.quantity || 0;
+                      const hasVariants = Array.isArray(dish.variants) && dish.variants.length > 0;
                       const isUnavailable = dish.isAvailable === false;
+
+                      if (hasVariants) {
+                        const inCartVariants = waiterCart.filter((c) => c.id === dish.id);
+                        const totalVarQty = inCartVariants.reduce((sum, i) => sum + i.quantity, 0);
+
+                        return (
+                          <div
+                            key={dish.id}
+                            className={`p-3 rounded-2xl border transition flex flex-col gap-2 ${
+                              isUnavailable
+                                ? "bg-stone-50 border-stone-200 opacity-60 cursor-not-allowed"
+                                : totalVarQty > 0
+                                ? "bg-orange-50/40 border-orange-300 shadow-2xs"
+                                : "bg-[#faf9f6] border-stone-200/80 hover:border-orange-300"
+                            }`}
+                          >
+                            <div className="flex justify-between items-start gap-2">
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <p className="font-black text-xs text-stone-900 truncate">{dish.name}</p>
+                                  {isUnavailable ? (
+                                    <span className="text-[9px] bg-rose-100 text-rose-700 px-1.5 py-0.2 rounded font-bold">
+                                      Out of Stock
+                                    </span>
+                                  ) : totalVarQty > 0 ? (
+                                    <span className="text-[9px] bg-orange-100 text-orange-800 border border-orange-300 px-1.5 py-0.2 rounded font-black uppercase">
+                                      {totalVarQty} in cart
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <div className="flex items-center gap-2 mt-0.5">
+                                  <span className="text-[10px] font-bold text-stone-400 uppercase">{dish.category}</span>
+                                  <span className="text-[10px] text-stone-500 font-semibold">
+                                    {dish.variants!.length} sizes
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Inline Portion Options */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1.5 border-t border-stone-200/60">
+                              {dish.variants!.map((v) => {
+                                const vPrice = Number(v.price) || 0;
+                                const vKey = `${dish.id}_${v.name}_${posIsParcelMode ? "parcel" : "dinein"}`;
+                                const vItem = waiterCart.find((c) => c.cartKey === vKey);
+                                const vQty = vItem?.quantity || 0;
+                                const dKey = `${dish.id}_${v.name}_dinein`;
+                                const pKey = `${dish.id}_${v.name}_parcel`;
+                                const hasD = waiterCart.some((c) => c.cartKey === dKey && c.quantity > 0);
+                                const hasP = waiterCart.some((c) => c.cartKey === pKey && c.quantity > 0);
+
+                                return (
+                                  <div
+                                    key={v.name}
+                                    className={`p-2 rounded-xl border flex items-center justify-between gap-2 transition ${
+                                      vQty > 0
+                                        ? "bg-white border-orange-300 shadow-2xs"
+                                        : "bg-white/80 border-stone-200 hover:border-stone-300"
+                                    }`}
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center gap-1">
+                                        <span className="text-xs font-black text-stone-800 truncate">{v.name}</span>
+                                        {hasP && !hasD && (
+                                          <span className="text-[8px] bg-purple-100 text-purple-700 px-1 rounded font-black uppercase">
+                                            P
+                                          </span>
+                                        )}
+                                        {hasD && hasP && (
+                                          <span className="text-[8px] bg-amber-100 text-amber-800 px-1 rounded font-black uppercase">
+                                            D+P
+                                          </span>
+                                        )}
+                                      </div>
+                                      <span className="text-xs font-black text-orange-600">₹{vPrice}</span>
+                                    </div>
+
+                                    <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                                      {vQty > 0 ? (
+                                        <div className="flex items-center gap-1">
+                                          <button
+                                            type="button"
+                                            onClick={() => toggleItemParcel(vItem!.cartKey)}
+                                            className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase transition border cursor-pointer ${
+                                              vItem?.is_parcel
+                                                ? "bg-purple-100 text-purple-700 border-purple-300"
+                                                : "bg-stone-100 text-stone-600 border-stone-200"
+                                            }`}
+                                            title="Toggle Dine-In vs Parcel"
+                                          >
+                                            {vItem?.is_parcel ? "🛍️" : "🍽️"}
+                                          </button>
+                                          <div className="flex items-center bg-stone-100 rounded-lg border border-stone-200 p-0.5">
+                                            <button
+                                              type="button"
+                                              onClick={() => updateWaiterCartQuantity(vItem!.cartKey, -1)}
+                                              className="p-1 rounded hover:bg-white text-stone-700 transition cursor-pointer"
+                                            >
+                                              <Minus size={11} />
+                                            </button>
+                                            <span className="w-4 text-center text-xs font-black text-stone-900">{vQty}</span>
+                                            <button
+                                              type="button"
+                                              disabled={isUnavailable}
+                                              onClick={() => updateWaiterCartQuantity(vItem!.cartKey, 1)}
+                                              className="p-1 rounded hover:bg-white text-stone-700 transition disabled:opacity-40 cursor-pointer"
+                                            >
+                                              <Plus size={11} />
+                                            </button>
+                                          </div>
+                                        </div>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          disabled={isUnavailable}
+                                          onClick={() => addToWaiterCart(dish, posIsParcelMode, v.name, vPrice)}
+                                          className={`px-2.5 py-1 rounded-lg text-xs font-black transition cursor-pointer flex items-center gap-1 active:scale-95 ${
+                                            isUnavailable
+                                              ? "bg-stone-100 text-stone-400 cursor-not-allowed"
+                                              : posIsParcelMode
+                                              ? "bg-purple-600 hover:bg-purple-700 text-white shadow-2xs"
+                                              : "bg-stone-900 hover:bg-orange-600 text-white shadow-2xs"
+                                          }`}
+                                        >
+                                          <Plus size={11} />
+                                          <span>{posIsParcelMode ? "Parcel" : "Add"}</span>
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      const dineInItem = waiterCart.find((c) => c.id === dish.id && !c.is_parcel && !c.variant_name);
+                      const parcelItem = waiterCart.find((c) => c.id === dish.id && c.is_parcel && !c.variant_name);
+                      const activeItem = posIsParcelMode ? parcelItem : dineInItem;
+                      const activeQty = activeItem?.quantity || 0;
+                      const totalQty = (dineInItem?.quantity || 0) + (parcelItem?.quantity || 0);
+                      const hasParcel = Boolean(parcelItem && parcelItem.quantity > 0);
+                      const hasDineIn = Boolean(dineInItem && dineInItem.quantity > 0);
 
                       return (
                         <div
                           key={dish.id}
-                          onClick={() => {
-                            if (!isUnavailable) addToWaiterCart(dish);
-                          }}
                           className={`p-3 rounded-2xl border transition flex items-center justify-between gap-3 ${
                             isUnavailable
                               ? "bg-stone-50 border-stone-200 opacity-60 cursor-not-allowed"
-                              : qty > 0
-                              ? "bg-orange-50/50 border-orange-300 shadow-2xs cursor-pointer"
-                              : "bg-[#faf9f6] border-stone-200/80 hover:border-orange-300 cursor-pointer"
+                              : hasParcel && !hasDineIn
+                              ? "bg-purple-50/40 border-purple-300 shadow-2xs"
+                              : totalQty > 0
+                              ? "bg-orange-50/40 border-orange-300 shadow-2xs"
+                              : "bg-[#faf9f6] border-stone-200/80 hover:border-orange-300"
                           }`}
                         >
                           <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
                               <p className="font-black text-xs text-stone-900 truncate">{dish.name}</p>
-                              {isUnavailable && (
+                              {isUnavailable ? (
                                 <span className="text-[9px] bg-rose-100 text-rose-700 px-1.5 py-0.2 rounded font-bold">
                                   Out of Stock
                                 </span>
+                              ) : (
+                                <>
+                                  {hasParcel && (
+                                    <span className="text-[9px] bg-purple-100 text-purple-700 border border-purple-200 px-1.5 py-0.2 rounded font-black uppercase flex items-center gap-0.5">
+                                      <ShoppingBag size={9} /> {parcelItem?.quantity} Parcel
+                                    </span>
+                                  )}
+                                  {hasDineIn && hasParcel && (
+                                    <span className="text-[9px] bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.2 rounded font-black uppercase">
+                                      {dineInItem?.quantity} Dine-In
+                                    </span>
+                                  )}
+                                </>
                               )}
                             </div>
                             <div className="flex items-center gap-2 mt-0.5">
@@ -1229,25 +1609,51 @@ export default function WaiterDashboard() {
                             className="flex items-center gap-1.5 shrink-0"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            {qty > 0 ? (
-                              <div className="flex items-center bg-white rounded-xl border border-stone-200 p-0.5 shadow-2xs">
+                            {activeQty > 0 ? (
+                              <div className="flex items-center gap-1.5">
                                 <button
                                   type="button"
-                                  onClick={() => updateWaiterCartQuantity(dish.id, -1)}
-                                  className="p-1 rounded-lg hover:bg-stone-100 text-stone-700 transition"
+                                  onClick={() => toggleItemParcel(activeItem!.cartKey)}
+                                  className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition flex items-center gap-1 border cursor-pointer ${
+                                    activeItem?.is_parcel
+                                      ? "bg-purple-100 text-purple-700 border-purple-300 shadow-2xs hover:bg-purple-200"
+                                      : "bg-stone-100 text-stone-600 border-stone-200 hover:bg-stone-200"
+                                  }`}
+                                  title="Toggle Dine-In vs Parcel for this item"
                                 >
-                                  <Minus size={13} />
+                                  <ShoppingBag size={10} />
+                                  <span>{activeItem?.is_parcel ? "Parcel" : "Dine-In"}</span>
                                 </button>
-                                <span className="w-6 text-center text-xs font-black text-stone-900">{qty}</span>
-                                <button
-                                  type="button"
-                                  disabled={isUnavailable}
-                                  onClick={() => updateWaiterCartQuantity(dish.id, 1)}
-                                  className="p-1 rounded-lg hover:bg-stone-100 text-stone-700 transition disabled:opacity-40"
-                                >
-                                  <Plus size={13} />
-                                </button>
+
+                                <div className="flex items-center bg-white rounded-xl border border-stone-200 p-0.5 shadow-2xs">
+                                  <button
+                                    type="button"
+                                    onClick={() => updateWaiterCartQuantity(activeItem!.cartKey, -1)}
+                                    className="p-1 rounded-lg hover:bg-stone-100 text-stone-700 transition cursor-pointer"
+                                  >
+                                    <Minus size={13} />
+                                  </button>
+                                  <span className="w-5 text-center text-xs font-black text-stone-900">{activeQty}</span>
+                                  <button
+                                    type="button"
+                                    disabled={isUnavailable}
+                                    onClick={() => updateWaiterCartQuantity(activeItem!.cartKey, 1)}
+                                    className="p-1 rounded-lg hover:bg-stone-100 text-stone-700 transition disabled:opacity-40 cursor-pointer"
+                                  >
+                                    <Plus size={13} />
+                                  </button>
+                                </div>
                               </div>
+                            ) : totalQty > 0 ? (
+                              <button
+                                type="button"
+                                disabled={isUnavailable}
+                                onClick={() => addToWaiterCart(dish)}
+                                className="px-2.5 py-1.5 rounded-xl text-xs font-black bg-purple-50 text-purple-700 border border-purple-200 hover:bg-purple-100 transition cursor-pointer flex items-center gap-1"
+                              >
+                                <Plus size={12} />
+                                <span>{posIsParcelMode ? "+ Add Parcel" : "+ Add Dine-In"}</span>
+                              </button>
                             ) : (
                               <button
                                 type="button"
@@ -1256,10 +1662,13 @@ export default function WaiterDashboard() {
                                 className={`px-3 py-1.5 rounded-xl text-xs font-black transition cursor-pointer ${
                                   isUnavailable
                                     ? "bg-stone-100 text-stone-400 cursor-not-allowed"
+                                    : posIsParcelMode
+                                    ? "bg-purple-600 hover:bg-purple-700 text-white active:scale-95 shadow-2xs flex items-center gap-1"
                                     : "bg-stone-900 hover:bg-orange-600 text-white active:scale-95 shadow-2xs"
                                 }`}
                               >
-                                + Add
+                                {posIsParcelMode && <ShoppingBag size={11} />}
+                                <span>+ Add</span>
                               </button>
                             )}
                           </div>
@@ -1268,15 +1677,94 @@ export default function WaiterDashboard() {
                     })}
                 </div>
 
+                {/* Cart Review Expandable Drawer (if items in cart) */}
+                {waiterCart.length > 0 && showCartReview && (
+                  <div className="bg-[#faf9f6] p-3 rounded-2xl border border-stone-200 space-y-2 max-h-36 overflow-y-auto mt-2">
+                    <div className="flex justify-between items-center text-[11px] font-black uppercase text-stone-500 pb-1 border-b border-stone-200/60">
+                      <span>Order Review ({waiterCart.reduce((s, i) => s + i.quantity, 0)} items)</span>
+                      <button
+                        type="button"
+                        onClick={() => setShowCartReview(false)}
+                        className="text-stone-400 hover:text-stone-700 font-bold"
+                      >
+                        Hide ▲
+                      </button>
+                    </div>
+                    {waiterCart.map((item) => (
+                      <div key={item.cartKey} className="flex items-center justify-between text-xs bg-white p-2 rounded-xl border border-stone-100 shadow-2xs">
+                        <div className="flex-1 min-w-0 pr-2">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="font-black text-stone-900 truncate">{item.name}</p>
+                            {(item.variant_name || item.variantName) && (
+                              <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-black uppercase tracking-wider bg-orange-100 text-orange-800 border border-orange-200">
+                                {item.variant_name || item.variantName}
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[10px] text-stone-400 font-bold">₹{item.price} each</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => toggleItemParcel(item.cartKey)}
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase transition border cursor-pointer ${
+                              item.is_parcel
+                                ? "bg-purple-100 text-purple-700 border-purple-300"
+                                : "bg-stone-100 text-stone-600 border-stone-200"
+                            }`}
+                          >
+                            {item.is_parcel ? "🛍️ Parcel" : "🍽️ Dine-In"}
+                          </button>
+                          <div className="flex items-center bg-stone-50 rounded-lg border border-stone-200 p-0.5">
+                            <button
+                              type="button"
+                              onClick={() => updateWaiterCartQuantity(item.cartKey, -1)}
+                              className="p-0.5 rounded text-stone-600 hover:bg-stone-200 cursor-pointer"
+                            >
+                              <Minus size={11} />
+                            </button>
+                            <span className="w-4 text-center font-black text-stone-900 text-xs">{item.quantity}</span>
+                            <button
+                              type="button"
+                              onClick={() => updateWaiterCartQuantity(item.cartKey, 1)}
+                              className="p-0.5 rounded text-stone-600 hover:bg-stone-200 cursor-pointer"
+                            >
+                              <Plus size={11} />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 {/* Floating Cart & Action Bar */}
-                <div className="mt-3 pt-3 border-t border-stone-200 flex items-center justify-between gap-3">
+                <div className="mt-2.5 pt-2.5 border-t border-stone-200 flex items-center justify-between gap-3">
                   <div>
-                    <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider block">
-                      Direct Order
-                    </span>
-                    <p className="text-sm font-black text-stone-900">
-                      {waiterCart.reduce((sum, i) => sum + i.quantity, 0)} items • ₹
-                      {waiterCart.reduce((sum, i) => sum + i.price * i.quantity, 0)}
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider block">
+                        Direct Order
+                      </span>
+                      {waiterCart.some((i) => i.is_parcel) && (
+                        <span className="text-[9px] bg-purple-100 text-purple-700 border border-purple-200 px-1.5 py-0.2 rounded font-black uppercase">
+                          🛍️ {waiterCart.filter((i) => i.is_parcel).reduce((s, i) => s + i.quantity, 0)} Parcel
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-sm font-black text-stone-900 flex items-center gap-2">
+                      <span>
+                        {waiterCart.reduce((sum, i) => sum + i.quantity, 0)} items • ₹
+                        {waiterCart.reduce((sum, i) => sum + i.price * i.quantity, 0)}
+                      </span>
+                      {waiterCart.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowCartReview(!showCartReview)}
+                          className="text-[10px] text-orange-600 hover:underline font-bold cursor-pointer"
+                        >
+                          {showCartReview ? "Hide" : "Review"}
+                        </button>
+                      )}
                     </p>
                   </div>
 
@@ -1286,6 +1774,7 @@ export default function WaiterDashboard() {
                       onClick={() => {
                         setIsOrderingMode(false);
                         setWaiterCart([]);
+                        setShowCartReview(false);
                       }}
                       className="px-3.5 py-2.5 rounded-xl text-xs font-bold bg-stone-100 hover:bg-stone-200 text-stone-700 transition cursor-pointer"
                     >
@@ -1298,6 +1787,8 @@ export default function WaiterDashboard() {
                       className={`py-2.5 px-4 rounded-xl font-black text-xs uppercase tracking-wider transition shadow-md flex items-center gap-1.5 cursor-pointer ${
                         waiterCart.length === 0 || isSubmittingPosOrder
                           ? "bg-stone-200 text-stone-400 cursor-not-allowed shadow-none"
+                          : posIsParcelMode && waiterCart.every((i) => i.is_parcel)
+                          ? "bg-purple-600 hover:bg-purple-700 text-white shadow-purple-600/25 active:scale-95"
                           : "bg-orange-600 hover:bg-orange-700 text-white shadow-orange-600/25 active:scale-95"
                       }`}
                     >
@@ -1388,8 +1879,18 @@ export default function WaiterDashboard() {
                         >
                           <div className="flex justify-between items-start gap-2">
                             <div className="flex-1">
-                              <div className="flex items-center gap-1.5">
+                              <div className="flex items-center gap-1.5 flex-wrap">
                                 <p className={`font-black text-xs leading-snug ${isOOS ? "text-rose-700 line-through" : "text-stone-900"}`}>{item.name}</p>
+                                {(item.variant_name || item.variantName) && (
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-orange-100 text-orange-800 border border-orange-200">
+                                    {item.variant_name || item.variantName}
+                                  </span>
+                                )}
+                                {item.is_parcel && (
+                                  <span className="text-[8px] bg-purple-600 text-white px-1.5 py-0.5 rounded-md font-black uppercase flex items-center gap-0.5">
+                                    <ShoppingBag size={9} /> Parcel
+                                  </span>
+                                )}
                                 {item.status === "waiting_confirmation" && (
                                   <span className="text-[8px] bg-blue-600 text-white px-1.5 py-0.5 rounded-md font-black uppercase">
                                     New
@@ -1825,7 +2326,107 @@ export default function WaiterDashboard() {
                   return matchSearch && matchCat;
                 })
                 .map((dish) => {
-                  const inCart = miniPosCart.find((c) => c.menuItemId === dish.id);
+                  const hasVariants = Array.isArray(dish.variants) && dish.variants.length > 0;
+
+                  if (hasVariants) {
+                    const inCartVariants = miniPosCart.filter((c) => c.menuItemId === dish.id);
+                    const totalQty = inCartVariants.reduce((sum, i) => sum + i.quantity, 0);
+
+                    return (
+                      <div key={dish.id} className="pt-2.5 space-y-1.5">
+                        <div className="flex justify-between items-center">
+                          <p className="font-black text-xs text-stone-900">{dish.name}</p>
+                          {totalQty > 0 && (
+                            <span className="text-[9px] bg-orange-100 text-orange-800 px-1.5 py-0.2 rounded font-black">
+                              {totalQty} in cart
+                            </span>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {dish.variants!.map((v) => {
+                            const vPrice = Number(v.price) || 0;
+                            const inCartItem = miniPosCart.find(
+                              (c) => c.menuItemId === dish.id && c.variant_name === v.name
+                            );
+                            const vQty = inCartItem?.quantity || 0;
+
+                            return (
+                              <div
+                                key={v.name}
+                                className="p-1.5 bg-stone-50 rounded-xl border border-stone-200 flex items-center justify-between gap-1.5"
+                              >
+                                <div>
+                                  <span className="text-xs font-black text-stone-800 block leading-tight">{v.name}</span>
+                                  <span className="text-[11px] font-bold text-orange-600">₹{vPrice}</span>
+                                </div>
+                                <div className="flex items-center gap-1">
+                                  {vQty > 0 ? (
+                                    <div className="flex items-center bg-white rounded-lg border border-stone-200 p-0.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setMiniPosCart((prev) =>
+                                            prev
+                                              .map((i) =>
+                                                i.menuItemId === dish.id && i.variant_name === v.name
+                                                  ? { ...i, quantity: i.quantity - 1 }
+                                                  : i
+                                              )
+                                              .filter((i) => i.quantity > 0)
+                                          );
+                                        }}
+                                        className="p-0.5 rounded hover:bg-stone-100 text-stone-700"
+                                      >
+                                        <Minus size={11} />
+                                      </button>
+                                      <span className="w-4 text-center text-xs font-black">{vQty}</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setMiniPosCart((prev) =>
+                                            prev.map((i) =>
+                                              i.menuItemId === dish.id && i.variant_name === v.name
+                                                ? { ...i, quantity: i.quantity + 1 }
+                                                : i
+                                            )
+                                          );
+                                        }}
+                                        className="p-0.5 rounded hover:bg-stone-100 text-stone-700"
+                                      >
+                                        <Plus size={11} />
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setMiniPosCart((prev) => [
+                                          ...prev,
+                                          {
+                                            menuItemId: dish.id,
+                                            name: dish.name,
+                                            price: vPrice,
+                                            quantity: 1,
+                                            variant_name: v.name,
+                                            variantName: v.name,
+                                          },
+                                        ]);
+                                      }}
+                                      className="px-2 py-0.5 rounded-lg text-xs font-black bg-stone-900 hover:bg-orange-600 text-white transition active:scale-95"
+                                    >
+                                      +
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  const inCart = miniPosCart.find((c) => c.menuItemId === dish.id && !c.variant_name);
                   const qty = inCart?.quantity || 0;
 
                   return (
@@ -1843,7 +2444,7 @@ export default function WaiterDashboard() {
                                 setMiniPosCart((prev) =>
                                   prev
                                     .map((i) =>
-                                      i.menuItemId === dish.id ? { ...i, quantity: i.quantity - 1 } : i
+                                      i.menuItemId === dish.id && !i.variant_name ? { ...i, quantity: i.quantity - 1 } : i
                                     )
                                     .filter((i) => i.quantity > 0)
                                 );
@@ -1858,10 +2459,10 @@ export default function WaiterDashboard() {
                         <button
                           onClick={() => {
                             setMiniPosCart((prev) => {
-                              const existing = prev.find((i) => i.menuItemId === dish.id);
+                              const existing = prev.find((i) => i.menuItemId === dish.id && !i.variant_name);
                               if (existing) {
                                 return prev.map((i) =>
-                                  i.menuItemId === dish.id ? { ...i, quantity: i.quantity + 1 } : i
+                                  i.menuItemId === dish.id && !i.variant_name ? { ...i, quantity: i.quantity + 1 } : i
                                 );
                               }
                               return [

@@ -183,10 +183,26 @@ function CartProviderInner({ children }: { children: ReactNode }) {
 
         if (res.ok) {
           const data = await res.json();
-          setCart(data.cart);
-          setPlacedServes(data.serves);
-          setServeCount(data.serves.length);
-          setSessionStatus(data.sessionStatus);
+          if (data.cart) {
+            setCart((prev) => {
+              if (JSON.stringify(prev) === JSON.stringify(data.cart)) {
+                return prev;
+              }
+              return data.cart;
+            });
+          }
+          if (data.serves) {
+            setPlacedServes((prev) => {
+              if (JSON.stringify(prev) === JSON.stringify(data.serves)) {
+                return prev;
+              }
+              return data.serves;
+            });
+            setServeCount(data.serves.length);
+          }
+          if (data.sessionStatus !== undefined) {
+            setSessionStatus(data.sessionStatus);
+          }
           if (data.tabName) setTabName(data.tabName);
 
           const detectedOutOfStock: string[] = [];
@@ -240,42 +256,153 @@ function CartProviderInner({ children }: { children: ReactNode }) {
     setOutOfStockAlerts((prev) => prev.filter((name) => name !== dishName));
   };
 
-  const addToCart = (dish: Dish) => {
+  const addToCart = (
+    dish: Dish,
+    isParcel: boolean = false,
+    packagingCharge: number = 0,
+    notes: string = "",
+    variantName?: string,
+    variantPrice?: number
+  ) => {
     if (dish.isAvailable === false) {
       alert(`Sorry, "${dish.name}" is currently out of stock.`);
       return;
     }
+    const forceParcel = isParcel || Number(tableNumber) > 100;
+    const finalPrice = variantPrice !== undefined ? Number(variantPrice) : Number(dish.price);
+
     let newCart;
-    const existingItem = cart.find((item) => item.id === dish.id);
-    if (existingItem) {
-      newCart = cart.map((item) =>
-        item.id === dish.id ? { ...item, quantity: item.quantity + 1 } : item,
+    const existingIndex = cart.findIndex(
+      (item) =>
+        item.id === dish.id &&
+        (item.variant_name || "") === (variantName || "") &&
+        Boolean(item.is_parcel) === Boolean(forceParcel)
+    );
+    if (existingIndex > -1) {
+      newCart = cart.map((item, idx) =>
+        idx === existingIndex
+          ? {
+              ...item,
+              quantity: item.quantity + 1,
+              notes: notes || item.notes || "",
+            }
+          : item
       );
     } else {
       newCart = [
         ...cart,
-        { ...dish, quantity: 1, isVeg: dish.isVeg ?? true, notes: "" },
+        {
+          ...dish,
+          price: finalPrice,
+          quantity: 1,
+          isVeg: dish.isVeg ?? (dish.dietary_type === "veg" || dish.dietaryType === "veg"),
+          notes: notes || "",
+          is_parcel: forceParcel,
+          packaging_charge: packagingCharge || 0,
+          variant_name: variantName,
+          variantName: variantName,
+        },
       ];
     }
     updateSharedCart(newCart);
   };
 
-  const updateQuantity = (id: number, delta: number) => {
+  const updateQuantity = (id: number, delta: number, isParcel?: boolean, variantName?: string) => {
     const newCart = cart
-      .map((item) =>
-        item.id === id
+      .map((item) => {
+        const matches =
+          item.id === id &&
+          (isParcel === undefined || Boolean(item.is_parcel) === Boolean(isParcel)) &&
+          (variantName === undefined || (item.variant_name || "") === (variantName || ""));
+        return matches
           ? { ...item, quantity: Math.max(0, item.quantity + delta) }
-          : item,
-      )
+          : item;
+      })
       .filter((item) => item.quantity > 0);
     updateSharedCart(newCart);
   };
 
-  const updateNotes = (id: number, text: string) => {
-    const newCart = cart.map((item) =>
-      item.id === id ? { ...item, notes: text } : item,
-    );
+  const updateNotes = (id: number, text: string, isParcel?: boolean, variantName?: string) => {
+    const newCart = cart.map((item) => {
+      const matches =
+        item.id === id &&
+        (isParcel === undefined || Boolean(item.is_parcel) === Boolean(isParcel)) &&
+        (variantName === undefined || (item.variant_name || "") === (variantName || ""));
+      return matches ? { ...item, notes: text } : item;
+    });
     updateSharedCart(newCart);
+  };
+
+  const toggleItemParcel = (id: number, currentIsParcel: boolean = false, variantName?: string) => {
+    const targetIsParcel = !currentIsParcel;
+    const itemToToggle = cart.find(
+      (i) =>
+        i.id === id &&
+        Boolean(i.is_parcel) === Boolean(currentIsParcel) &&
+        (variantName === undefined || (i.variant_name || "") === (variantName || ""))
+    );
+    if (!itemToToggle) return;
+
+    const existingTarget = cart.find(
+      (i) =>
+        i.id === id &&
+        Boolean(i.is_parcel) === Boolean(targetIsParcel) &&
+        (i.variant_name || "") === (itemToToggle.variant_name || "")
+    );
+
+    let newCart;
+    if (existingTarget) {
+      newCart = cart
+        .map((item) => {
+          if (
+            item.id === id &&
+            Boolean(item.is_parcel) === Boolean(targetIsParcel) &&
+            (item.variant_name || "") === (itemToToggle.variant_name || "")
+          ) {
+            return { ...item, quantity: item.quantity + itemToToggle.quantity };
+          }
+          return item;
+        })
+        .filter(
+          (item) =>
+            !(
+              item.id === id &&
+              Boolean(item.is_parcel) === Boolean(currentIsParcel) &&
+              (item.variant_name || "") === (itemToToggle.variant_name || "")
+            )
+        );
+    } else {
+      newCart = cart.map((item) => {
+        if (
+          item.id === id &&
+          Boolean(item.is_parcel) === Boolean(currentIsParcel) &&
+          (item.variant_name || "") === (itemToToggle.variant_name || "")
+        ) {
+          return { ...item, is_parcel: targetIsParcel };
+        }
+        return item;
+      });
+    }
+    updateSharedCart(newCart);
+  };
+
+  const setAllParcel = (isParcel: boolean) => {
+    const merged: Record<string, CartItem> = {};
+    cart.forEach((item) => {
+      const key = `${item.id}_${item.variant_name || ""}`;
+      if (merged[key]) {
+        merged[key].quantity += item.quantity;
+        if (item.notes && !merged[key].notes) {
+          merged[key].notes = item.notes;
+        }
+      } else {
+        merged[key] = {
+          ...item,
+          is_parcel: isParcel,
+        };
+      }
+    });
+    updateSharedCart(Object.values(merged));
   };
 
   const clearCurrentCart = () => {
@@ -294,7 +421,10 @@ function CartProviderInner({ children }: { children: ReactNode }) {
     }
 
     const serveTotal = cart.reduce(
-      (acc, item) => acc + item.price * item.quantity,
+      (acc, item) =>
+        acc +
+        (Number(item.price) + (Number(item.packaging_charge) || 0)) *
+          item.quantity,
       0,
     );
     const newServeNum = serveCount + 1;
@@ -357,6 +487,8 @@ function CartProviderInner({ children }: { children: ReactNode }) {
         addToCart,
         updateQuantity,
         updateNotes,
+        toggleItemParcel,
+        setAllParcel,
         clearCart,
         clearCurrentCart,
         cartCount,

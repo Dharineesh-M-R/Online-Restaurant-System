@@ -118,6 +118,8 @@ router.get("/billing/history/:orderId", async (req, res) => {
         price,
         status,
         notes,
+        variant_name,
+        is_parcel,
         menu_items ( name ),
         order_serves!inner ( order_id )
       `)
@@ -129,7 +131,11 @@ router.get("/billing/history/:orderId", async (req, res) => {
     // Format the data cleanly for the frontend
     const formattedItems = (data || []).map(item => ({
       id: item.id,
-      name: item.menu_items?.name || "Unknown Item",
+      name: item.variant_name
+        ? `${item.menu_items?.name || "Unknown Item"} (${item.variant_name})`
+        : (item.menu_items?.name || "Unknown Item"),
+      variant_name: item.variant_name || null,
+      is_parcel: Boolean(item.is_parcel),
       quantity: item.quantity,
       price: Number(item.price || 0),
       total: Number(item.quantity || 1) * Number(item.price || 0),
@@ -397,26 +403,141 @@ router.get("/overview", async (req, res) => {
 // MENU EDITOR ROUTES
 // ==========================================
 
-// GET: Fetch all Categories dynamically
+// GET: Fetch all Categories dynamically (ordered by display_order ASC, name ASC)
 router.get("/categories", async (req, res) => {
   try {
-    const { data, error } = await supabase.from("categories").select("*").order("name");
+    const { data, error } = await supabase
+      .from("categories")
+      .select("*")
+      .order("display_order", { ascending: true })
+      .order("name", { ascending: true });
     if (error) throw error;
-    res.json({ categories: data });
+    res.json({ categories: data || [] });
   } catch (err) {
     console.error("Fetch Categories Error:", err);
     res.status(500).json({ error: "Failed to fetch categories" });
   }
 });
 
-// GET: Fetch all menu items (JOIN with categories table)
+// POST: Add a new Category
+router.post("/categories", async (req, res) => {
+  try {
+    const { name, display_order } = req.body;
+    if (!name || !name.trim()) {
+      return res.status(400).json({ error: "Category name is required" });
+    }
+
+    let order = display_order;
+    if (order === undefined || order === null) {
+      const { data: maxOrderData } = await supabase
+        .from("categories")
+        .select("display_order")
+        .order("display_order", { ascending: false })
+        .limit(1);
+      order = (maxOrderData && maxOrderData[0]?.display_order !== undefined)
+        ? maxOrderData[0].display_order + 1
+        : 0;
+    }
+
+    const { data, error } = await supabase
+      .from("categories")
+      .insert([{ name: name.trim(), display_order: Number(order) || 0 }])
+      .select()
+      .single();
+
+    if (error) throw error;
+    res.status(201).json({ message: "Category created", category: data });
+  } catch (err) {
+    console.error("Create Category Error:", err);
+    res.status(500).json({ error: err.message || "Failed to create category" });
+  }
+});
+
+// PATCH: Reorder Categories in bulk
+router.patch("/categories/reorder", async (req, res) => {
+  try {
+    const orders = Array.isArray(req.body) ? req.body : req.body.orders;
+    if (!Array.isArray(orders)) {
+      return res.status(400).json({ error: "Array of { id, display_order } is required" });
+    }
+
+    for (const item of orders) {
+      if (item.id) {
+        await supabase
+          .from("categories")
+          .update({ display_order: Number(item.display_order) || 0 })
+          .eq("id", item.id);
+      }
+    }
+
+    res.json({ success: true, message: "Categories reordered successfully" });
+  } catch (err) {
+    console.error("Reorder Categories Error:", err);
+    res.status(500).json({ error: "Failed to reorder categories" });
+  }
+});
+
+// PATCH: Rename / update a category
+router.patch("/categories/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { name, display_order } = req.body;
+    const updates = {};
+    if (name !== undefined) updates.name = name.trim();
+    if (display_order !== undefined) updates.display_order = Number(display_order);
+
+    const { data, error } = await supabase
+      .from("categories")
+      .update(updates)
+      .eq("id", id)
+      .select()
+      .single();
+
+    if (error) throw error;
+    res.json({ message: "Category updated", category: data });
+  } catch (err) {
+    console.error("Update Category Error:", err);
+    res.status(500).json({ error: err.message || "Failed to update category" });
+  }
+});
+
+// DELETE: Delete a category (blocks if dishes still belong to it)
+router.delete("/categories/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const { count, error: countErr } = await supabase
+      .from("menu_items")
+      .select("id", { count: "exact", head: true })
+      .eq("category_id", id);
+
+    if (countErr) throw countErr;
+
+    if (count && count > 0) {
+      return res.status(400).json({
+        error: `Cannot delete category: ${count} dish${count > 1 ? "es are" : " is"} currently assigned to it. Please reassign or delete the dishes first.`
+      });
+    }
+
+    const { error } = await supabase.from("categories").delete().eq("id", id);
+    if (error) throw error;
+
+    res.json({ message: "Category deleted successfully" });
+  } catch (err) {
+    console.error("Delete Category Error:", err);
+    res.status(500).json({ error: err.message || "Failed to delete category" });
+  }
+});
+
+// GET: Fetch all menu items (JOIN with categories table, including dietary, spice, prep, variants)
 router.get("/menu", async (req, res) => {
   try {
     const { data, error } = await supabase
       .from("menu_items")
       .select(`
         id, name, description, price, is_available, image_url, category_id,
-        categories ( name )
+        dietary_type, spice_level, prep_time_mins, variants,
+        categories ( id, name )
       `)
       .order("name");
 
@@ -424,7 +545,11 @@ router.get("/menu", async (req, res) => {
 
     const formattedData = data.map(item => ({
       ...item,
-      category_name: item.categories?.name || "Unknown Category"
+      category_name: item.categories?.name || "Unknown Category",
+      variants: Array.isArray(item.variants) ? item.variants : [],
+      dietary_type: item.dietary_type || "veg",
+      spice_level: item.spice_level || "medium",
+      prep_time_mins: Number(item.prep_time_mins) || 15,
     }));
 
     res.json({ items: formattedData });
@@ -437,16 +562,53 @@ router.get("/menu", async (req, res) => {
 // POST: Add a new menu item
 router.post("/menu", async (req, res) => {
   try {
-    const { name, description, price, category_id, is_available } = req.body;
+    const {
+      name,
+      description,
+      price,
+      category_id,
+      is_available,
+      image_url,
+      dietary_type,
+      spice_level,
+      prep_time_mins,
+      variants,
+    } = req.body;
+
+    let finalVariants = Array.isArray(variants) ? variants : [];
+    let finalPrice = Number(price) || 0;
+
+    if (finalVariants.length > 0) {
+      const variantPrices = finalVariants.map(v => Number(v.price) || 0);
+      finalPrice = Math.min(...variantPrices);
+    }
     
     const { data, error } = await supabase
       .from("menu_items")
-      .insert([{ name, description, price, category_id, is_available }])
-      .select(`*, categories(name)`);
+      .insert([{
+        name,
+        description,
+        price: finalPrice,
+        category_id,
+        is_available: is_available !== false,
+        image_url: image_url || null,
+        dietary_type: dietary_type || "veg",
+        spice_level: spice_level || "medium",
+        prep_time_mins: Number(prep_time_mins) || 15,
+        variants: finalVariants,
+      }])
+      .select(`*, categories(id, name)`);
 
     if (error) throw error;
 
-    const formattedItem = { ...data[0], category_name: data[0].categories?.name };
+    const formattedItem = {
+      ...data[0],
+      category_name: data[0].categories?.name || "Unknown Category",
+      variants: Array.isArray(data[0].variants) ? data[0].variants : [],
+      dietary_type: data[0].dietary_type || "veg",
+      spice_level: data[0].spice_level || "medium",
+      prep_time_mins: Number(data[0].prep_time_mins) || 15,
+    };
     res.json({ message: "Item added", item: formattedItem });
   } catch (err) {
     console.error("Add Menu Item Error:", err);
@@ -458,17 +620,29 @@ router.post("/menu", async (req, res) => {
 router.patch("/menu/:id", async (req, res) => {
   try {
     const { id } = req.params;
-    const updates = req.body;
+    const updates = { ...req.body };
+
+    if (updates.variants && Array.isArray(updates.variants) && updates.variants.length > 0) {
+      const variantPrices = updates.variants.map(v => Number(v.price) || 0);
+      updates.price = Math.min(...variantPrices);
+    }
 
     const { data, error } = await supabase
       .from("menu_items")
       .update(updates)
       .eq("id", id)
-      .select(`*, categories(name)`);
+      .select(`*, categories(id, name)`);
 
     if (error) throw error;
     
-    const formattedItem = { ...data[0], category_name: data[0].categories?.name };
+    const formattedItem = {
+      ...data[0],
+      category_name: data[0].categories?.name || "Unknown Category",
+      variants: Array.isArray(data[0].variants) ? data[0].variants : [],
+      dietary_type: data[0].dietary_type || "veg",
+      spice_level: data[0].spice_level || "medium",
+      prep_time_mins: Number(data[0].prep_time_mins) || 15,
+    };
     res.json({ message: "Item updated", item: formattedItem });
   } catch (err) {
     console.error("Update Menu Item Error:", err);
@@ -486,6 +660,53 @@ router.delete("/menu/:id", async (req, res) => {
   } catch (err) {
     console.error("Delete Menu Item Error:", err);
     res.status(500).json({ error: "Failed to delete item" });
+  }
+});
+
+// POST: Upload dish image to Supabase Storage bucket 'menu-images'
+router.post("/menu/upload-image", async (req, res) => {
+  try {
+    const { image, contentType = "image/jpeg" } = req.body;
+    if (!image) {
+      return res.status(400).json({ error: "Image data is required" });
+    }
+
+    let base64Data = image;
+    let mimeType = contentType;
+    if (image.startsWith("data:")) {
+      const matches = image.match(/^data:([^;]+);base64,(.+)$/);
+      if (matches) {
+        mimeType = matches[1];
+        base64Data = matches[2];
+      }
+    }
+
+    const ext = mimeType.split("/")[1] || "jpg";
+    const fileName = `dish-${Date.now()}-${randomUUID()}.${ext}`;
+    const buffer = Buffer.from(base64Data, "base64");
+
+    const { data, error } = await supabase.storage
+      .from("menu-images")
+      .upload(fileName, buffer, {
+        contentType: mimeType,
+        upsert: true,
+      });
+
+    if (error) {
+      console.warn("Storage bucket upload error:", error.message);
+      return res.status(500).json({
+        error: `Supabase Storage upload failed: ${error.message}. Make sure 'menu-images' bucket is created and set to public in Supabase.`
+      });
+    }
+
+    const { data: publicData } = supabase.storage
+      .from("menu-images")
+      .getPublicUrl(fileName);
+
+    res.json({ image_url: publicData.publicUrl });
+  } catch (err) {
+    console.error("Image Upload Error:", err);
+    res.status(500).json({ error: "Failed to upload image: " + err.message });
   }
 });
 

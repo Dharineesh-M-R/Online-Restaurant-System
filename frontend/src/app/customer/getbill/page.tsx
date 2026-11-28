@@ -403,18 +403,33 @@ export default function BillPage() {
                     </div>
 
                     <div className="space-y-2.5">
-                      {serve.items.map((item) => {
+                      {serve.items.map((item, itemIdx) => {
                         const isOOS = item.status === "out_of_stock" || item.isOutOfStock;
                         return (
-                          <div key={item.id} className="flex justify-between items-start gap-3">
+                          <div
+                            key={item.order_item_id || `${item.id}_${item.is_parcel ? "parcel" : "dinein"}_${itemIdx}`}
+                            className="flex justify-between items-start gap-3"
+                          >
                             <div className="flex items-start gap-2 flex-1">
                               <span className={isOOS ? "text-xs font-black text-stone-400 w-5 line-through" : "text-xs font-black text-stone-900 w-5"}>
                                 {item.quantity}×
                               </span>
                               <div>
-                                <p className={isOOS ? "text-xs font-bold text-rose-500 line-through leading-snug" : "text-xs font-bold text-stone-800 leading-snug"}>
-                                  {item.name}
-                                </p>
+                                <div className={isOOS ? "text-xs font-bold text-rose-500 line-through leading-snug flex items-center gap-1.5 flex-wrap" : "text-xs font-bold text-stone-800 leading-snug flex items-center gap-1.5 flex-wrap"}>
+                                  <span className="font-black text-stone-900">
+                                    {item.name}
+                                  </span>
+                                  {(item.variant_name || (item as any).variantName) && (
+                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-orange-100 text-orange-800 border border-orange-200">
+                                      {item.variant_name || (item as any).variantName}
+                                    </span>
+                                  )}
+                                  {item.is_parcel && (
+                                    <span className="inline-flex items-center gap-0.5 text-[9px] font-black uppercase text-purple-700 bg-purple-100 px-1.5 py-0.5 rounded border border-purple-200">
+                                      <ShoppingBag size={10} /> Parcel
+                                    </span>
+                                  )}
+                                </div>
                                 <div className="mt-1">{getStatusBadge(isOOS ? "out_of_stock" : (item as any).status)}</div>
                               </div>
                             </div>

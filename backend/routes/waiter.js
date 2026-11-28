@@ -14,6 +14,9 @@ router.get("/tasks", async (req, res) => {
       .select(`
         id,
         quantity,
+        is_parcel,
+        packaging_charge,
+        variant_name,
         menu_items ( name ),
         staff:chef_id ( id, name, employee_id ),
         order_serves (
@@ -34,6 +37,9 @@ router.get("/tasks", async (req, res) => {
         .select(`
           id,
           quantity,
+          is_parcel,
+          packaging_charge,
+          variant_name,
           menu_items ( name ),
           order_serves (
             serve_number,
@@ -55,7 +61,7 @@ router.get("/tasks", async (req, res) => {
     const formattedTasks = (readyItems || []).map((item) => {
       const order = item.order_serves?.orders;
       const tableNumber = order?.tables?.table_number || 0;
-      const isParcel = tableNumber > 100;
+      const isParcel = Boolean(item.is_parcel) || (tableNumber > 100);
       const paymentInfo = order?.payments;
       const paymentStatus = Array.isArray(paymentInfo)
         ? paymentInfo[0]?.payment_status
@@ -64,12 +70,16 @@ router.get("/tasks", async (req, res) => {
       return {
         id: item.id,
         name: item.menu_items?.name || "Unknown Item",
+        variant_name: item.variant_name || null,
+        variantName: item.variant_name || null,
         quantity: item.quantity,
         tableNumber: tableNumber,
         serveNumber: item.order_serves?.serve_number || 1,
         chefName: item.staff?.name || null,
         chefEmployeeId: item.staff?.employee_id || null,
         isParcel: isParcel,
+        is_parcel: Boolean(item.is_parcel),
+        packaging_charge: Number(item.packaging_charge) || 0,
         paymentStatus: paymentStatus || "pending",
       };
     });
@@ -143,12 +153,18 @@ router.get("/floor-plan", async (req, res) => {
   try {
     let tables = null;
 
-    // Enriched query with assigned waiter
+    // Enriched query with assigned waiter, zone, capacity, and table type
     const { data: enrichedTables, error: enrichedError } = await supabase
       .from("tables")
       .select(`
+        id,
         table_number,
         status,
+        zone_id,
+        capacity,
+        table_type,
+        is_active,
+        dining_zones ( id, name, color ),
         table_sessions (
           session_id,
           status,
@@ -165,10 +181,11 @@ router.get("/floor-plan", async (req, res) => {
           )
         )
       `)
-      .order('table_number', { ascending: true });
+      .eq("is_active", true)
+      .order("table_number", { ascending: true });
 
     if (enrichedError) {
-      // Fallback query if assigned_waiter_id column is not yet present
+      // Fallback query if zone_id or dining_zones is missing
       const { data: fallbackTables, error: fallbackError } = await supabase
         .from("tables")
         .select(`
@@ -187,7 +204,7 @@ router.get("/floor-plan", async (req, res) => {
             )
           )
         `)
-        .order('table_number', { ascending: true });
+        .order("table_number", { ascending: true });
 
       if (fallbackError) throw fallbackError;
       tables = fallbackTables;
@@ -253,7 +270,13 @@ router.get("/floor-plan", async (req, res) => {
         hasOutOfStock: hasOutOfStock,
         outOfStockItems: outOfStockItems,
         sessionStatus: activeSession?.status || null,
-        assignedWaiter: assignedWaiter
+        assignedWaiter: assignedWaiter,
+        id: t.id,
+        zone_id: t.zone_id,
+        zone: t.dining_zones || null,
+        capacity: t.capacity || 4,
+        table_type: t.table_type || (t.table_number > 100 ? "parcel" : "dine_in"),
+        is_active: t.is_active !== false,
       };
     });
 
@@ -310,6 +333,9 @@ router.get("/table-details/:tableNumber", async (req, res) => {
         quantity,
         status,
         notes,
+        is_parcel,
+        packaging_charge,
+        variant_name,
         menu_items ( name ),
         order_serves!inner (
           serve_number,
@@ -324,11 +350,15 @@ router.get("/table-details/:tableNumber", async (req, res) => {
     const formattedItems = (items || []).map(item => ({
       id: item.id, 
       name: item.menu_items?.name || "Unknown Dish",
+      variant_name: item.variant_name || null,
+      variantName: item.variant_name || null,
       quantity: item.quantity,
       status: item.status,
       isOutOfStock: item.status === 'out_of_stock' || (item.notes && item.notes.includes('[OUT OF STOCK')),
       serve: item.order_serves?.serve_number || 1,
-      notes: item.notes
+      notes: item.notes,
+      is_parcel: Boolean(item.is_parcel),
+      packaging_charge: Number(item.packaging_charge) || 0
     }));
 
     const targetSessionCreatedAt = targetSession.created_at ||
@@ -793,7 +823,10 @@ router.post("/place-order", async (req, res) => {
       price: item.price,
       notes: item.notes || "",
       serve_id: serve.id,
-      status: "pending" // <-- Straight to kitchen!
+      status: "pending", // <-- Straight to kitchen!
+      is_parcel: Boolean(item.is_parcel),
+      packaging_charge: Number(item.packaging_charge) || 0,
+      variant_name: item.variant_name || item.variantName || null
     }));
 
     const { error: itemsErr } = await supabase.from("order_items").insert(orderItems);
@@ -885,7 +918,10 @@ router.post("/punch-order", async (req, res) => {
       price: item.price,
       serve_id: newServe.id,
       notes: item.notes || null,
-      status: "pending"
+      status: "pending",
+      is_parcel: Boolean(item.is_parcel),
+      packaging_charge: Number(item.packaging_charge) || 0,
+      variant_name: item.variant_name || item.variantName || null
     }));
 
     const { error: itemsErr } = await supabase

@@ -32,6 +32,10 @@ interface OrderItem {
   price: number;
   chefName?: string | null;
   chefs?: string[];
+  is_parcel?: boolean;
+  packaging_charge?: number;
+  variant_name?: string | null;
+  variantName?: string | null;
 }
 
 interface TableData {
@@ -56,6 +60,10 @@ interface CheckoutItem {
   unitPrice: number;
   chefName?: string | null;
   chefs?: string[];
+  is_parcel?: boolean;
+  packaging_charge?: number;
+  variant_name?: string | null;
+  variantName?: string | null;
 }
 
 function getSessionStartTime(createdAt?: string | null, sessionId?: string | null): number | null {
@@ -177,6 +185,10 @@ export default function BillingDashboard() {
         unitPrice: item.quantity > 0 ? item.price / item.quantity : 0,
         chefName: item.chefName || (item.chefs && item.chefs[0]) || null,
         chefs: item.chefs || [],
+        is_parcel: item.is_parcel,
+        packaging_charge: item.packaging_charge,
+        variant_name: item.variant_name || item.variantName || null,
+        variantName: item.variant_name || item.variantName || null,
       }))
     );
   };
@@ -609,9 +621,21 @@ export default function BillingDashboard() {
                           className="bg-white p-3 rounded-xl border border-stone-200/60 shadow-2xs flex justify-between items-center gap-2"
                         >
                           <div className="flex-1">
-                            <span className="text-xs font-black text-stone-900 block leading-tight">
-                              {item.name}
-                            </span>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-xs font-black text-stone-900 block leading-tight">
+                                {item.name}
+                              </span>
+                              {(item.variant_name || item.variantName) && (
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-orange-100 text-orange-800 border border-orange-200">
+                                  {item.variant_name || item.variantName}
+                                </span>
+                              )}
+                              {item.is_parcel && (
+                                <span className="inline-flex items-center gap-1 bg-purple-100 text-purple-700 border border-purple-200 text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded">
+                                  <ShoppingBag size={10} /> Parcel
+                                </span>
+                              )}
+                            </div>
                             <div className="flex items-center gap-2 mt-0.5">
                               <span className="text-[10px] text-stone-400 font-bold">
                                 ₹{item.unitPrice} each

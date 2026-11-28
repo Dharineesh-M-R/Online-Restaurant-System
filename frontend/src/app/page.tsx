@@ -66,7 +66,7 @@ export default function HomePage() {
   const apiUrl = getApiUrl();
 
   const isParcel = Number(tableNumber) > 100;
-  const menuLink = tableNumber ? `/customer/menu?table=${tableNumber}` : "/customer/menu";
+  const menuLink = tableNumber ? `/customer/menu?table=${tableNumber}` : "/menu";
   const cartLink = tableNumber ? `/customer/cart?table=${tableNumber}` : "/customer/cart";
 
   // Fetch Public Highlights
@@ -142,6 +142,9 @@ export default function HomePage() {
 
         {/* Quick Nav Anchor Links */}
         <div className="hidden md:flex items-center gap-6 text-xs font-bold text-stone-600">
+          <Link href={menuLink} className="hover:text-orange-600 transition">
+            View Menu
+          </Link>
           <a href="#best-sellers" className="hover:text-orange-600 transition">
             Best Sellers
           </a>
@@ -369,17 +372,22 @@ export default function HomePage() {
                         alt={dish.name}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                         onError={(e) => {
-                          (e.target as HTMLImageElement).src = "/dish.jpg";
+                          (e.target as HTMLElement).style.display = "none";
+                          const fallback = (e.target as HTMLElement).nextElementSibling;
+                          if (fallback) (fallback as HTMLElement).classList.remove("hidden");
+                          if (fallback) (fallback as HTMLElement).classList.add("flex");
                         }}
                       />
-                    ) : (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src="/dish.jpg"
-                        alt={dish.name}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                      />
-                    )}
+                    ) : null}
+                    <div
+                      className={`w-full h-full bg-gradient-to-br from-stone-100 via-stone-50 to-stone-200/60 flex flex-col items-center justify-center text-stone-300 group-hover:scale-105 transition-transform duration-500 select-none ${
+                        dish.image_url ? "hidden" : "flex"
+                      }`}
+                    >
+                      <div className="w-10 h-10 rounded-xl bg-white/90 shadow-2xs flex items-center justify-center text-stone-400">
+                        <UtensilsCrossed size={20} className="text-stone-400" />
+                      </div>
+                    </div>
                   </div>
 
                   {/* Bottom Area */}

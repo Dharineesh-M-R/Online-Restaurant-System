@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import {
   LayoutDashboard,
+  LayoutGrid,
   Receipt,
   UtensilsCrossed,
   Users,
@@ -21,6 +22,7 @@ import MenuEditor from "./components/MenuEditor";
 import OverviewMetrics from "./components/OverviewMetrics";
 import StaffRoster from "./components/StaffRoster";
 import GuestFeedback from "./components/GuestFeedback";
+import TableManager from "./components/TableManager";
 
 export default function ManagementDashboard() {
   const [activeTab, setActiveTab] = useState("dashboard");
@@ -99,6 +101,7 @@ export default function ManagementDashboard() {
           <nav className="p-4 space-y-1.5">
             {[
               { id: "billing", icon: Receipt, label: "Billing & Revenue" },
+              { id: "tables", icon: LayoutGrid, label: "Tables & Zones" },
               { id: "menu", icon: UtensilsCrossed, label: "Menu Catalog" },
               { id: "dashboard", icon: LayoutDashboard, label: "Overview Metrics" },
               { id: "staff", icon: Users, label: "Staff Roster & Scheduling Hub" },
@@ -159,6 +162,8 @@ export default function ManagementDashboard() {
                   ? "Overview Metrics & Real-Time Pulse"
                   : activeTab === "billing"
                   ? "Billing History & Financials"
+                  : activeTab === "tables"
+                  ? "Tables, Zones & Parcel Tokens"
                   : activeTab === "menu"
                   ? "Menu Item Catalog"
                   : activeTab === "staff"
@@ -192,6 +197,14 @@ export default function ManagementDashboard() {
               Billing
             </button>
             <button
+              onClick={() => setActiveTab("tables")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold shrink-0 ${
+                activeTab === "tables" ? "bg-white text-stone-900 shadow-xs" : "text-stone-600"
+              }`}
+            >
+              Tables
+            </button>
+            <button
               onClick={() => setActiveTab("menu")}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold shrink-0 ${
                 activeTab === "menu" ? "bg-white text-stone-900 shadow-xs" : "text-stone-600"
@@ -222,12 +235,14 @@ export default function ManagementDashboard() {
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
           {activeTab === "dashboard" && <OverviewMetrics />}
           {activeTab === "billing" && <BillingHistory />}
+          {activeTab === "tables" && <TableManager />}
           {activeTab === "menu" && <MenuEditor />}
           {activeTab === "staff" && <StaffRoster />}
           {activeTab === "reviews" && <GuestFeedback />}
 
           {activeTab !== "dashboard" &&
             activeTab !== "billing" &&
+            activeTab !== "tables" &&
             activeTab !== "menu" &&
             activeTab !== "staff" &&
             activeTab !== "reviews" && (

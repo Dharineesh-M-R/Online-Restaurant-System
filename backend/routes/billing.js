@@ -32,6 +32,9 @@ router.get("/tables", async (req, res) => {
                 quantity,
                 status,
                 notes,
+                is_parcel,
+                packaging_charge,
+                variant_name,
                 menu_items ( name ),
                 staff:chef_id ( id, name, employee_id )
               )
@@ -62,6 +65,9 @@ router.get("/tables", async (req, res) => {
                   quantity,
                   status,
                   notes,
+                  is_parcel,
+                  packaging_charge,
+                  variant_name,
                   menu_items ( name )
                 )
               )
@@ -128,8 +134,12 @@ router.get("/tables", async (req, res) => {
                   if (item.menu_items) {
                      rawItems.push({
                        name: item.menu_items.name,
+                       variant_name: item.variant_name || null,
+                       variantName: item.variant_name || null,
                        quantity: item.quantity,
                        price: itemTotal,
+                       is_parcel: Boolean(item.is_parcel),
+                       packaging_charge: Number(item.packaging_charge) || 0,
                        chefName: item.staff?.name || null
                      });
                   }
@@ -139,14 +149,15 @@ router.get("/tables", async (req, res) => {
           }
 
           const consolidatedItems = Object.values(rawItems.reduce((acc, curr) => {
-            if (acc[curr.name]) {
-                acc[curr.name].quantity += curr.quantity;
-                acc[curr.name].price += curr.price;
-                if (curr.chefName && !acc[curr.name].chefs?.includes(curr.chefName)) {
-                  acc[curr.name].chefs = [...(acc[curr.name].chefs || []), curr.chefName];
+            const itemKey = `${curr.name}_${curr.variant_name || 'base'}_${curr.is_parcel ? 'parcel' : 'dinein'}`;
+            if (acc[itemKey]) {
+                acc[itemKey].quantity += curr.quantity;
+                acc[itemKey].price += curr.price;
+                if (curr.chefName && !acc[itemKey].chefs?.includes(curr.chefName)) {
+                  acc[itemKey].chefs = [...(acc[itemKey].chefs || []), curr.chefName];
                 }
             } else {
-                acc[curr.name] = { 
+                acc[itemKey] = { 
                   ...curr,
                   chefs: curr.chefName ? [curr.chefName] : [] 
                 };

@@ -28,6 +28,8 @@ export default function CartPage() {
     cart,
     updateQuantity,
     updateNotes,
+    toggleItemParcel,
+    setAllParcel,
     clearCurrentCart,
     isLoaded,
     serveCount,
@@ -145,14 +147,22 @@ export default function CartPage() {
                     </span>
                   </div>
                   <div className="divide-y divide-stone-100">
-                    {serve.items.map((item) => {
+                    {serve.items.map((item, itemIdx) => {
                       const isOOS = item.status === "out_of_stock" || item.isOutOfStock;
                       return (
-                        <div key={item.id} className="flex justify-between items-center py-1.5 text-xs">
+                        <div
+                          key={item.order_item_id || `${item.id}_${item.is_parcel ? 'parcel' : 'dinein'}_${itemIdx}`}
+                          className="flex justify-between items-center py-1.5 text-xs"
+                        >
                           <div className="flex items-center gap-1.5 flex-1">
                             <span className={isOOS ? "line-through text-rose-500 font-bold" : "text-stone-700 font-bold"}>
-                              {item.quantity}× {item.name}
+                              {item.quantity}× {item.name} {item.variant_name && <span className="text-orange-600 font-black">({item.variant_name})</span>}
                             </span>
+                            {item.is_parcel && (
+                              <span className="text-[9px] font-black uppercase text-purple-700 bg-purple-100 px-1.5 py-0.2 rounded-full border border-purple-200 flex items-center gap-0.5">
+                                <ShoppingBag size={10} /> Parcel
+                              </span>
+                            )}
                             {isOOS && (
                               <span className="text-[9px] font-black text-rose-600 bg-rose-50 border border-rose-200 px-1.5 py-0.2 rounded uppercase">
                                 Out of Stock
@@ -202,9 +212,41 @@ export default function CartPage() {
                 </span>
               </div>
 
+              {/* Pack All as Parcel Quick Switch (for Dine-in tables) */}
+              {!isParcel && cart.length > 0 && (
+                <div className="flex items-center justify-between bg-stone-50 p-2.5 rounded-2xl border border-stone-200/80 mb-4">
+                  <div className="flex items-center gap-2">
+                    <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${
+                      cart.every((i) => i.is_parcel) ? "bg-purple-100 text-purple-700" : "bg-stone-200/70 text-stone-600"
+                    }`}>
+                      <ShoppingBag size={14} />
+                    </div>
+                    <div>
+                      <span className="text-xs font-black text-stone-800 block leading-tight">
+                        Pack Entire Round as Parcel
+                      </span>
+                      <span className="text-[10px] text-stone-400 font-medium">
+                        Quickly toggle all items for takeaway
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAllParcel(!cart.every((i) => i.is_parcel))}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
+                      cart.every((i) => i.is_parcel)
+                        ? "bg-purple-600 text-white shadow-xs"
+                        : "bg-white text-stone-700 border border-stone-200 hover:bg-stone-100"
+                    }`}
+                  >
+                    {cart.every((i) => i.is_parcel) ? "✓ All Parcel" : "Pack All"}
+                  </button>
+                </div>
+              )}
+
               <div className="divide-y divide-stone-100">
                 {cart.map((item) => (
-                  <div key={item.id} className="py-3.5 first:pt-0 last:pb-0">
+                  <div key={`${item.id}_${item.variant_name || 'base'}_${item.is_parcel ? 'parcel' : 'dinein'}`} className="py-3.5 first:pt-0 last:pb-0">
                     <div className="flex justify-between items-start gap-3">
                       
                       <div className="flex gap-2.5 flex-1">
@@ -215,15 +257,53 @@ export default function CartPage() {
                           <div className={`w-1.5 h-1.5 rounded-full ${item.isVeg ? "bg-emerald-600" : "bg-rose-600"}`} />
                         </div>
                         <div>
-                          <h3 className="font-bold text-stone-900 text-sm leading-snug">{item.name}</h3>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h3 className="font-bold text-stone-900 text-sm leading-snug">
+                              {item.name} {item.variant_name && <span className="text-orange-600 font-black">({item.variant_name})</span>}
+                            </h3>
+                            {item.is_parcel && (
+                              <span className="text-[9px] font-black uppercase text-purple-700 bg-purple-100 px-1.5 py-0.2 rounded-md border border-purple-200">
+                                Parcel
+                              </span>
+                            )}
+                          </div>
                           <p className="text-xs font-black text-stone-500 mt-0.5">₹{item.price}</p>
+                          
+                          {/* Item-Level Dine-In vs Parcel Toggle */}
+                          {!isParcel && (
+                            <div className="mt-2 inline-flex items-center bg-stone-100 p-0.5 rounded-xl border border-stone-200 text-[10px] font-black uppercase tracking-wider">
+                              <button
+                                type="button"
+                                onClick={() => item.is_parcel && toggleItemParcel(item.id, true, item.variant_name)}
+                                className={`px-2 py-1 rounded-lg transition-all cursor-pointer ${
+                                  !item.is_parcel
+                                    ? "bg-white text-stone-900 shadow-2xs font-black"
+                                    : "text-stone-400 hover:text-stone-700"
+                                }`}
+                              >
+                                Dine-In
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => !item.is_parcel && toggleItemParcel(item.id, false, item.variant_name)}
+                                className={`px-2 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer ${
+                                  item.is_parcel
+                                    ? "bg-purple-600 text-white shadow-2xs font-black"
+                                    : "text-stone-400 hover:text-stone-700"
+                                }`}
+                              >
+                                <ShoppingBag size={10} />
+                                <span>Parcel</span>
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </div>
 
                       {/* Quantity Stepper */}
                       <div className="flex items-center bg-stone-100 rounded-xl p-0.5 border border-stone-200 shrink-0">
                         <button
-                          onClick={() => updateQuantity(item.id, -1)}
+                          onClick={() => updateQuantity(item.id, -1, item.is_parcel, item.variant_name)}
                           className="p-1.5 text-stone-600 hover:text-stone-900 hover:bg-white rounded-lg transition active:scale-90"
                           title="Decrease"
                         >
@@ -237,7 +317,7 @@ export default function CartPage() {
                           {item.quantity}
                         </span>
                         <button
-                          onClick={() => updateQuantity(item.id, 1)}
+                          onClick={() => updateQuantity(item.id, 1, item.is_parcel, item.variant_name)}
                           className="p-1.5 text-stone-600 hover:text-stone-900 hover:bg-white rounded-lg transition active:scale-90"
                           title="Increase"
                         >
@@ -255,7 +335,7 @@ export default function CartPage() {
                         placeholder="Special instructions (e.g., less oil, extra spicy)..."
                         className="bg-transparent text-xs w-full outline-none text-stone-800 placeholder:text-stone-400 font-medium"
                         defaultValue={item.notes || ""}
-                        onBlur={(e) => updateNotes(item.id, e.target.value)}
+                        onBlur={(e) => updateNotes(item.id, e.target.value, item.is_parcel)}
                         onKeyDown={(e) => {
                           if (e.key === "Enter") e.currentTarget.blur();
                         }}
