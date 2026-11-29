@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import StaffRouteGuard from "@/components/StaffRouteGuard";
 
 interface OrderItem {
   name: string;
@@ -120,34 +121,11 @@ export default function BillingDashboard() {
   const selectedTable = tables.find((t) => t.id === selectedTableId) || null;
 
   const [userRole, setUserRole] = useState<string | null>(null);
-  const [isAuthorized, setIsAuthorized] = useState(false);
 
-  // Protect the route: Billing staff AND Restaurant Manager can access
   useEffect(() => {
     const role = localStorage.getItem("staff_role");
-    const expiry = localStorage.getItem("staff_expiry");
-    const currentTime = new Date().getTime();
-
-    if (!role || !expiry || currentTime > parseInt(expiry)) {
-      localStorage.removeItem("staff_role");
-      localStorage.removeItem("staff_id");
-      localStorage.removeItem("staff_name");
-      localStorage.removeItem("staff_expiry");
-      router.push("/login");
-      return;
-    }
-
-    if (role !== "billing" && role !== "manager") {
-      // Role mismatch: redirect appropriately
-      if (role === "waiter") router.push("/waiter");
-      else if (role === "kitchen") router.push("/kitchen");
-      else router.push("/login");
-      return;
-    }
-
-    setUserRole(role);
-    setIsAuthorized(true);
-  }, [router]);
+    if (role) setUserRole(role);
+  }, []);
 
   const fetchTables = async () => {
     try {
@@ -299,7 +277,7 @@ export default function BillingDashboard() {
     return true;
   });
 
-  if (!isAuthorized || loading) {
+  if (loading) {
     return (
       <div className="min-h-screen bg-[#faf9f6] flex flex-col items-center justify-center font-sans">
         <div className="w-12 h-12 border-3 border-orange-500 border-t-transparent rounded-full animate-spin mb-3" />
@@ -311,7 +289,8 @@ export default function BillingDashboard() {
   }
 
   return (
-    <div className="min-h-screen bg-[#faf9f6] text-stone-900 p-4 sm:p-6 lg:p-8 font-sans selection:bg-orange-500/20">
+    <StaffRouteGuard allowedRoles={["billing", "manager"]} portalName="Cashier Billing Desk">
+      <div className="min-h-screen bg-[#faf9f6] text-stone-900 p-4 sm:p-6 lg:p-8 font-sans selection:bg-orange-500/20">
       
       {/* Top Header */}
       <header className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-stone-200/80">
@@ -825,5 +804,6 @@ export default function BillingDashboard() {
       )}
 
     </div>
+    </StaffRouteGuard>
   );
 }

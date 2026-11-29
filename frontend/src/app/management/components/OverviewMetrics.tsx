@@ -24,9 +24,15 @@ import {
   ArrowUpRight,
   Layers,
   Award,
+  Star,
+  MessageSquare,
+  AlertCircle,
+  ArrowRight,
+  BarChart3,
+  Check,
 } from "lucide-react";
 
-interface OverviewData {
+export interface OverviewData {
   liveFloor: {
     totalTables: number;
     occupiedTables: number;
@@ -55,9 +61,24 @@ interface OverviewData {
     topMovers: {
       name: string;
       category: string;
+      dietaryType?: "veg" | "non_veg" | "egg";
       quantity: number;
       revenue: number;
       price: number;
+    }[];
+    topDishes?: {
+      name: string;
+      category: string;
+      dietaryType?: "veg" | "non_veg" | "egg";
+      quantity: number;
+      revenue: number;
+      price: number;
+    }[];
+    topCategories?: {
+      name: string;
+      quantity: number;
+      revenue: number;
+      dishesCount: number;
     }[];
     highestRevenue: {
       name: string;
@@ -75,15 +96,53 @@ interface OverviewData {
       timesOrdered: number;
     }[];
   };
+  peakHours?: {
+    hourlyBreakdown: {
+      hour: number;
+      label: string;
+      ordersCount: number;
+      revenue: number;
+    }[];
+    peakHour: {
+      hour: number;
+      label: string;
+      ordersCount: number;
+      revenue: number;
+    };
+  };
   operational: {
     avgKitchenMinutes: number;
     avgTurnaroundMinutes: number;
+    completedSessionCount?: number;
     dineIn: { orders: number; revenue: number };
     takeaway: { orders: number; revenue: number };
   };
+  feedbackSummary?: {
+    lowRatingCount: number;
+    unresolvedLowCount: number;
+    avgLowRating: number;
+    recentLowRatings: {
+      id: string;
+      overallRating: number;
+      foodRating?: number | null;
+      serviceRating?: number | null;
+      ambienceRating?: number | null;
+      tags: string[];
+      comment: string;
+      customerName: string;
+      customerPhone?: string;
+      tableNumber?: number | null;
+      isResolved: boolean;
+      createdAt: string;
+    }[];
+  };
 }
 
-export default function OverviewMetrics() {
+interface OverviewMetricsProps {
+  onNavigateTab?: (tab: string) => void;
+}
+
+export default function OverviewMetrics({ onNavigateTab }: OverviewMetricsProps) {
   const [data, setData] = useState<OverviewData | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -239,25 +298,74 @@ export default function OverviewMetrics() {
 
   const menuAnalytics = data?.menuAnalytics || {
     topMovers: [],
+    topDishes: [],
+    topCategories: [],
     highestRevenue: [],
     oosReport: [],
   };
 
+  const topDishesList = menuAnalytics.topDishes || menuAnalytics.topMovers || [];
+  const topCategoriesList = menuAnalytics.topCategories || [];
+
+  const peakHoursData = data?.peakHours || {
+    hourlyBreakdown: [],
+    peakHour: { hour: 13, label: "None", ordersCount: 0, revenue: 0 },
+  };
+
   const operational = data?.operational || {
-    avgKitchenMinutes: 14,
-    avgTurnaroundMinutes: 42,
+    avgKitchenMinutes: 0,
+    avgTurnaroundMinutes: 0,
+    completedSessionCount: 0,
     dineIn: { orders: 0, revenue: 0 },
     takeaway: { orders: 0, revenue: 0 },
   };
 
-  const totalDineRevenue = operational.dineIn.revenue + operational.takeaway.revenue || 1;
-  const dineInPct = Math.round((operational.dineIn.revenue / totalDineRevenue) * 100);
-  const takeawayPct = Math.max(0, 100 - dineInPct);
+  const feedbackSummary = data?.feedbackSummary || {
+    lowRatingCount: 0,
+    unresolvedLowCount: 0,
+    avgLowRating: 0,
+    recentLowRatings: [],
+  };
+
+  const hasTraffic =
+    (operational.dineIn.orders + operational.takeaway.orders) > 0 ||
+    (operational.dineIn.revenue + operational.takeaway.revenue) > 0;
+  const totalDineRevenue = operational.dineIn.revenue + operational.takeaway.revenue;
+  const dineInPct =
+    hasTraffic && totalDineRevenue > 0
+      ? Math.round((operational.dineIn.revenue / totalDineRevenue) * 100)
+      : 0;
+  const takeawayPct =
+    hasTraffic && totalDineRevenue > 0
+      ? Math.max(0, 100 - dineInPct)
+      : 0;
 
   // SVG Donut calculation
   const radius = 38;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (liveFloor.occupancyRate / 100) * circumference;
+
+  // Find max orders for hourly chart normalization
+  const maxHourlyOrders = Math.max(
+    1,
+    ...peakHoursData.hourlyBreakdown.map((h) => h.ordersCount)
+  );
+
+  const getDietaryDot = (type?: "veg" | "non_veg" | "egg") => {
+    if (type === "veg") {
+      return (
+        <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" title="Vegetarian" />
+      );
+    }
+    if (type === "egg") {
+      return (
+        <span className="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0" title="Contains Egg" />
+      );
+    }
+    return (
+      <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" title="Non-Vegetarian" />
+    );
+  };
 
   return (
     <div className="space-y-8 pb-16 animate-in fade-in duration-300">
@@ -308,10 +416,8 @@ export default function OverviewMetrics() {
           
           {/* Card 1A: Active Occupancy Donut */}
           <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-2xs flex items-center gap-5">
-            {/* Donut Chart */}
             <div className="relative w-28 h-28 shrink-0 flex items-center justify-center">
               <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
-                {/* Background Ring */}
                 <circle
                   cx="50"
                   cy="50"
@@ -320,7 +426,6 @@ export default function OverviewMetrics() {
                   strokeWidth="11"
                   fill="transparent"
                 />
-                {/* Occupied Arc */}
                 <circle
                   cx="50"
                   cy="50"
@@ -343,7 +448,6 @@ export default function OverviewMetrics() {
               </div>
             </div>
 
-            {/* Legend & Details */}
             <div className="flex-1 space-y-2">
               <span className="text-[10px] font-black uppercase tracking-widest text-stone-400 block">
                 Floor Capacity
@@ -445,7 +549,7 @@ export default function OverviewMetrics() {
       </section>
 
       {/* ========================================================= */}
-      {/* 2. FINANCIAL KPIS (THE MONEY) */}
+      {/* 2. FINANCIAL KPIS & REVENUE */}
       {/* ========================================================= */}
       <section className="space-y-3.5">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
@@ -505,7 +609,6 @@ export default function OverviewMetrics() {
               </span>
             </div>
 
-            {/* Gross & Discounts Breakdown */}
             <div className="bg-[#faf9f6] p-3 rounded-2xl border border-stone-200/60 space-y-1.5 text-xs font-bold">
               <div className="flex justify-between text-stone-600">
                 <span>Gross Value (Pre-discount):</span>
@@ -561,7 +664,6 @@ export default function OverviewMetrics() {
               </p>
             </div>
 
-            {/* Segmented Horizontal Bar */}
             <div className="w-full h-3 rounded-full bg-stone-100 flex overflow-hidden">
               <div
                 style={{ width: `${financialMetrics.tenders.upi.pct}%` }}
@@ -580,7 +682,6 @@ export default function OverviewMetrics() {
               />
             </div>
 
-            {/* Details Grid */}
             <div className="grid grid-cols-3 gap-2 pt-1 text-xs">
               <div className="bg-purple-50 p-2.5 rounded-xl border border-purple-200 text-center">
                 <div className="flex items-center justify-center gap-1 text-purple-700 font-black text-[10px] uppercase mb-0.5">
@@ -624,7 +725,7 @@ export default function OverviewMetrics() {
       </section>
 
       {/* ========================================================= */}
-      {/* 3. MENU ANALYTICS (PRODUCT PERFORMANCE) */}
+      {/* 3. MENU ANALYTICS & TOP CATEGORIES (PRODUCT PERFORMANCE) */}
       {/* ========================================================= */}
       <section className="space-y-3.5">
         <div className="flex items-center gap-2">
@@ -633,32 +734,32 @@ export default function OverviewMetrics() {
           </div>
           <div>
             <h3 className="text-sm font-black text-stone-900 uppercase tracking-wider">
-              Menu Analytics (Product Performance)
+              Product Performance & Category Velocity
             </h3>
             <p className="text-[11px] font-bold text-stone-400">
-              High-velocity dishes, top revenue generators, and the Out-of-Stock "86" log
+              Top 5 dishes by volume, category rankings, revenue generators, and the Out-of-Stock monitor
             </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           
           {/* 3A: Top 5 Movers (Volume) */}
-          <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-2xs space-y-3">
+          <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-2xs space-y-3 flex flex-col justify-between">
             <div className="flex justify-between items-center pb-2 border-b border-stone-100">
               <span className="text-xs font-black uppercase text-stone-900 flex items-center gap-1.5">
                 <Award size={15} className="text-orange-600" />
-                <span>Top 5 Movers (Volume)</span>
+                <span>Top 5 Dishes (Volume)</span>
               </span>
-              <span className="text-[10px] font-bold text-stone-400 uppercase">Quantity Sold</span>
+              <span className="text-[10px] font-bold text-stone-400 uppercase">Quantity</span>
             </div>
 
-            <div className="space-y-2.5">
-              {menuAnalytics.topMovers.length === 0 ? (
+            <div className="space-y-2.5 flex-1">
+              {topDishesList.length === 0 ? (
                 <p className="text-xs text-stone-400 py-6 text-center font-bold">No dish sales recorded yet</p>
               ) : (
-                menuAnalytics.topMovers.map((dish, i) => {
-                  const maxQty = menuAnalytics.topMovers[0]?.quantity || 1;
+                topDishesList.map((dish, i) => {
+                  const maxQty = topDishesList[0]?.quantity || 1;
                   const pct = Math.round((dish.quantity / maxQty) * 100);
 
                   return (
@@ -666,6 +767,7 @@ export default function OverviewMetrics() {
                       <div className="flex justify-between items-center text-xs">
                         <span className="font-bold text-stone-900 flex items-center gap-1.5 truncate max-w-[70%]">
                           <span className="w-4 text-center font-black text-orange-600 shrink-0">#{i + 1}</span>
+                          {getDietaryDot(dish.dietaryType)}
                           <span className="truncate">{dish.name}</span>
                         </span>
                         <span className="font-black text-stone-900 shrink-0">
@@ -683,19 +785,74 @@ export default function OverviewMetrics() {
                 })
               )}
             </div>
+
+            <div className="pt-2 border-t border-stone-100 text-[10px] text-stone-400 font-bold flex justify-between">
+              <span>Includes parcel & dine-in</span>
+              <span className="text-orange-600 font-black">Ranked by volume</span>
+            </div>
           </div>
 
-          {/* 3B: Highest Revenue Drivers */}
-          <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-2xs space-y-3">
+          {/* 3B: Top Categories Breakdown */}
+          <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-2xs space-y-3 flex flex-col justify-between">
+            <div className="flex justify-between items-center pb-2 border-b border-stone-100">
+              <span className="text-xs font-black uppercase text-stone-900 flex items-center gap-1.5">
+                <Layers size={15} className="text-purple-600" />
+                <span>Top Categories</span>
+              </span>
+              <span className="text-[10px] font-bold text-stone-400 uppercase">Items Sold</span>
+            </div>
+
+            <div className="space-y-2.5 flex-1">
+              {topCategoriesList.length === 0 ? (
+                <p className="text-xs text-stone-400 py-6 text-center font-bold">No category data yet</p>
+              ) : (
+                topCategoriesList.map((cat, i) => {
+                  const maxCatQty = topCategoriesList[0]?.quantity || 1;
+                  const pct = Math.round((cat.quantity / maxCatQty) * 100);
+
+                  return (
+                    <div key={cat.name} className="space-y-1">
+                      <div className="flex justify-between items-center text-xs">
+                        <span className="font-bold text-stone-900 flex items-center gap-1.5 truncate max-w-[65%]">
+                          <span className="w-4 text-center font-black text-purple-600 shrink-0">#{i + 1}</span>
+                          <span className="truncate">{cat.name}</span>
+                        </span>
+                        <div className="text-right shrink-0">
+                          <span className="font-black text-stone-900 text-xs">{cat.quantity} sold</span>
+                          <span className="text-[10px] text-stone-400 font-semibold block">
+                            ₹{cat.revenue.toLocaleString("en-IN")}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="w-full h-1.5 rounded-full bg-stone-100 overflow-hidden">
+                        <div
+                          style={{ width: `${pct}%` }}
+                          className="h-full bg-purple-600 rounded-full transition-all duration-500"
+                        />
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="pt-2 border-t border-stone-100 text-[10px] text-stone-400 font-bold flex justify-between">
+              <span>Across all categories</span>
+              <span className="text-purple-600 font-black">{topCategoriesList.length} Active</span>
+            </div>
+          </div>
+
+          {/* 3C: Highest Revenue Drivers */}
+          <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-2xs space-y-3 flex flex-col justify-between">
             <div className="flex justify-between items-center pb-2 border-b border-stone-100">
               <span className="text-xs font-black uppercase text-stone-900 flex items-center gap-1.5">
                 <DollarSign size={15} className="text-emerald-600" />
-                <span>Highest Revenue Drivers</span>
+                <span>Top Revenue Dishes</span>
               </span>
               <span className="text-[10px] font-bold text-stone-400 uppercase">Gross Sales</span>
             </div>
 
-            <div className="space-y-2.5">
+            <div className="space-y-2.5 flex-1">
               {menuAnalytics.highestRevenue.length === 0 ? (
                 <p className="text-xs text-stone-400 py-6 text-center font-bold">No dish sales recorded yet</p>
               ) : (
@@ -725,21 +882,26 @@ export default function OverviewMetrics() {
                 })
               )}
             </div>
+
+            <div className="pt-2 border-t border-stone-100 text-[10px] text-stone-400 font-bold flex justify-between">
+              <span>Margin leaders</span>
+              <span className="text-emerald-600 font-black">Top 5 grossing</span>
+            </div>
           </div>
 
-          {/* 3C: The "86" Report (Out-of-Stock Monitor) */}
-          <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-2xs space-y-3">
+          {/* 3D: The "86" Report (Out-of-Stock Monitor) */}
+          <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-2xs space-y-3 flex flex-col justify-between">
             <div className="flex justify-between items-center pb-2 border-b border-stone-100">
               <span className="text-xs font-black uppercase text-stone-900 flex items-center gap-1.5">
                 <AlertTriangle size={15} className="text-rose-600" />
-                <span>The "86" Report (OOS Monitor)</span>
+                <span>The "86" Monitor</span>
               </span>
               <span className="text-[10px] font-black uppercase text-rose-700 bg-rose-50 px-2 py-0.5 rounded-md">
                 {menuAnalytics.oosReport.length} Flagged
               </span>
             </div>
 
-            <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+            <div className="space-y-2 max-h-56 overflow-y-auto pr-1 flex-1">
               {menuAnalytics.oosReport.length === 0 ? (
                 <div className="py-6 flex flex-col items-center justify-center text-center">
                   <CheckCircle2 size={28} className="text-emerald-500 mb-1.5" />
@@ -754,8 +916,8 @@ export default function OverviewMetrics() {
                     key={item.id}
                     className="p-2.5 rounded-2xl bg-rose-50/60 border border-rose-200 flex items-center justify-between gap-2"
                   >
-                    <div>
-                      <p className="font-black text-xs text-rose-950">{item.name}</p>
+                    <div className="min-w-0">
+                      <p className="font-black text-xs text-rose-950 truncate">{item.name}</p>
                       <p className="text-[10px] font-bold text-rose-600 mt-0.5">
                         {item.category} • ₹{item.price}
                       </p>
@@ -767,18 +929,149 @@ export default function OverviewMetrics() {
                 ))
               )}
             </div>
+
+            <div className="pt-2 border-t border-stone-100 text-[10px] text-stone-400 font-bold flex justify-between">
+              <span>Real-time kitchen toggle</span>
+              <span className="text-rose-600 font-black">Needs Stock</span>
+            </div>
           </div>
 
         </div>
       </section>
 
       {/* ========================================================= */}
-      {/* 4. OPERATIONAL EFFICIENCY (TIME & STAFF) */}
+      {/* 4. PEAK DINING HOURS (IST — ASIA/KOLKATA) */}
+      {/* ========================================================= */}
+      <section className="space-y-3.5">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center font-black">
+              4
+            </div>
+            <div>
+              <h3 className="text-sm font-black text-stone-900 uppercase tracking-wider">
+                Peak Dining Hours (IST — Asia/Kolkata +05:30)
+              </h3>
+              <p className="text-[11px] font-bold text-stone-400">
+                Hourly order traffic and revenue rush analysis to optimize staff shifts and kitchen prep
+              </p>
+            </div>
+          </div>
+
+          {/* Highlight Badge for Peak Hour */}
+          <div className="flex items-center gap-2 bg-orange-50 border border-orange-200/80 px-3.5 py-1.5 rounded-2xl">
+            <Flame size={15} className="text-orange-600 animate-pulse" />
+            <span className="text-xs font-black text-orange-950">
+              Peak Rush:{" "}
+              <span className="text-orange-700 uppercase">
+                {peakHoursData.peakHour && peakHoursData.peakHour.ordersCount > 0 ? (
+                  <>
+                    {peakHoursData.peakHour.label} ({peakHoursData.peakHour.ordersCount} orders • ₹
+                    {(peakHoursData.peakHour.revenue || 0).toLocaleString("en-IN")})
+                  </>
+                ) : (
+                  "No Orders Recorded Today"
+                )}
+              </span>
+            </span>
+          </div>
+        </div>
+
+        <div className="bg-white p-5 sm:p-6 rounded-3xl border border-stone-200/80 shadow-2xs space-y-5">
+          {/* Visual 24-Hour Column Chart */}
+          <div className="space-y-2">
+            <div className="flex justify-between items-center text-xs font-bold text-stone-400">
+              <span>Traffic Distribution across 24 Hours</span>
+              <span>Height = Relative Order Volume</span>
+            </div>
+
+            <div className="h-32 flex items-end gap-1.5 sm:gap-2 pt-4 px-1 border-b border-stone-100">
+              {peakHoursData.hourlyBreakdown.map((slot) => {
+                const isPeak = slot.hour === peakHoursData.peakHour?.hour && slot.ordersCount > 0;
+                const heightPct = slot.ordersCount > 0
+                  ? Math.max(12, Math.round((slot.ordersCount / maxHourlyOrders) * 100))
+                  : 4;
+
+                return (
+                  <div
+                    key={slot.hour}
+                    className="flex-1 flex flex-col items-center group relative h-full justify-end cursor-pointer"
+                  >
+                    {/* Floating Tooltip */}
+                    <div className="absolute -top-12 opacity-0 group-hover:opacity-100 transition-opacity bg-stone-900 text-white text-[10px] font-black rounded-lg py-1 px-2 whitespace-nowrap pointer-events-none z-20 shadow-md">
+                      {slot.label}: {slot.ordersCount} orders (₹{slot.revenue.toLocaleString("en-IN")})
+                    </div>
+
+                    {/* Bar */}
+                    <div
+                      style={{ height: `${heightPct}%` }}
+                      className={`w-full rounded-t-lg transition-all duration-300 ${
+                        isPeak
+                          ? "bg-orange-600 shadow-sm shadow-orange-600/30"
+                          : slot.ordersCount > 0
+                          ? "bg-orange-200 group-hover:bg-orange-400"
+                          : "bg-stone-100 group-hover:bg-stone-200"
+                      }`}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* X-Axis Hour Labels */}
+            <div className="flex justify-between text-[10px] font-bold text-stone-400 pt-1 px-1">
+              <span>12 AM</span>
+              <span>4 AM</span>
+              <span>8 AM</span>
+              <span className="text-orange-600 font-black">12 PM (Lunch)</span>
+              <span>4 PM</span>
+              <span className="text-orange-600 font-black">8 PM (Dinner)</span>
+              <span>11 PM</span>
+            </div>
+          </div>
+
+          {/* Service Windows Summary */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+            <div className="p-3 bg-stone-50 rounded-2xl border border-stone-200/60">
+              <span className="text-[10px] font-black uppercase text-stone-500 block mb-0.5">
+                ☀️ Lunch Service Window
+              </span>
+              <p className="text-xs font-bold text-stone-800">12:00 PM – 3:30 PM IST</p>
+              <p className="text-[10px] text-stone-400 mt-0.5">
+                High turnover, executive thalis & fast starters
+              </p>
+            </div>
+
+            <div className="p-3 bg-orange-50/60 rounded-2xl border border-orange-200/60">
+              <span className="text-[10px] font-black uppercase text-orange-700 block mb-0.5">
+                🌙 Dinner Peak Window
+              </span>
+              <p className="text-xs font-bold text-stone-900">7:00 PM – 11:00 PM IST</p>
+              <p className="text-[10px] text-stone-500 mt-0.5">
+                Extended table turnaround, gravies & highest AOV
+              </p>
+            </div>
+
+            <div className="p-3 bg-purple-50/60 rounded-2xl border border-purple-200/60">
+              <span className="text-[10px] font-black uppercase text-purple-700 block mb-0.5">
+                🛍️ Takeaway / Parcel Window
+              </span>
+              <p className="text-xs font-bold text-stone-900">Continuous 11 AM – 11 PM</p>
+              <p className="text-[10px] text-stone-500 mt-0.5">
+                Pre-packaged pickup tokens via express parcel desk
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ========================================================= */}
+      {/* 5. OPERATIONAL EFFICIENCY (TIME & STAFF) */}
       {/* ========================================================= */}
       <section className="space-y-3.5">
         <div className="flex items-center gap-2">
           <div className="w-7 h-7 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center font-black">
-            4
+            5
           </div>
           <div>
             <h3 className="text-sm font-black text-stone-900 uppercase tracking-wider">
@@ -792,7 +1085,7 @@ export default function OverviewMetrics() {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           
-          {/* Card 4A: Average Kitchen Ticket Time */}
+          {/* Card 5A: Average Kitchen Ticket Time */}
           <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-2xs flex flex-col justify-between">
             <div className="flex justify-between items-start">
               <div>
@@ -812,14 +1105,28 @@ export default function OverviewMetrics() {
             </div>
 
             <div className="pt-3 border-t border-stone-100 flex items-center justify-between text-xs font-bold">
-              <span className="text-stone-500">Waiter submit → Plated ready</span>
-              <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
-                Optimal Speed
+              <span className="text-stone-500">
+                {operational.avgKitchenMinutes > 0 ? "Waiter submit → Plated ready" : "No active orders in prep"}
+              </span>
+              <span
+                className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md border ${
+                  operational.avgKitchenMinutes === 0
+                    ? "bg-stone-100 text-stone-500 border-stone-200"
+                    : operational.avgKitchenMinutes > 20
+                    ? "bg-amber-50 text-amber-700 border-amber-200"
+                    : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                }`}
+              >
+                {operational.avgKitchenMinutes === 0
+                  ? "Idle Kitchen"
+                  : operational.avgKitchenMinutes > 20
+                  ? "High Load"
+                  : "Optimal Speed"}
               </span>
             </div>
           </div>
 
-          {/* Card 4B: Average Table Turnaround */}
+          {/* Card 5B: Average Table Turnaround */}
           <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-2xs flex flex-col justify-between">
             <div className="flex justify-between items-start">
               <div>
@@ -839,14 +1146,28 @@ export default function OverviewMetrics() {
             </div>
 
             <div className="pt-3 border-t border-stone-100 flex items-center justify-between text-xs font-bold">
-              <span className="text-stone-500">Seating scan → Final checkout</span>
-              <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200">
-                ~1.6 turns/shift
+              <span className="text-stone-500">
+                {operational.completedSessionCount && operational.completedSessionCount > 0
+                  ? `${operational.completedSessionCount} dine-in sessions completed`
+                  : "Seating scan → Final checkout"}
+              </span>
+              <span
+                className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md border ${
+                  operational.avgTurnaroundMinutes === 0
+                    ? "bg-stone-100 text-stone-500 border-stone-200"
+                    : "bg-purple-50 text-purple-700 border-purple-200"
+                }`}
+              >
+                {operational.avgTurnaroundMinutes === 0
+                  ? "No Sessions Yet"
+                  : operational.avgTurnaroundMinutes <= 35
+                  ? "⚡ Fast Turnover"
+                  : "~1.6 turns/shift"}
               </span>
             </div>
           </div>
 
-          {/* Card 4C: Takeaway vs. Dine-in Split */}
+          {/* Card 5C: Takeaway vs. Dine-in Split */}
           <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-2xs space-y-3">
             <div>
               <span className="text-[10px] font-black uppercase tracking-widest text-stone-400 block mb-1">
@@ -857,21 +1178,23 @@ export default function OverviewMetrics() {
               </p>
             </div>
 
-            {/* Split Visual Bar */}
             <div className="w-full h-3 rounded-full bg-stone-100 flex overflow-hidden">
-              <div
-                style={{ width: `${dineInPct}%` }}
-                className="bg-orange-600 h-full transition-all duration-500"
-                title={`Dine-in: ${dineInPct}%`}
-              />
-              <div
-                style={{ width: `${takeawayPct}%` }}
-                className="bg-purple-600 h-full transition-all duration-500"
-                title={`Takeaway: ${takeawayPct}%`}
-              />
+              {hasTraffic && (
+                <>
+                  <div
+                    style={{ width: `${dineInPct}%` }}
+                    className="bg-orange-600 h-full transition-all duration-500"
+                    title={`Dine-in: ${dineInPct}%`}
+                  />
+                  <div
+                    style={{ width: `${takeawayPct}%` }}
+                    className="bg-purple-600 h-full transition-all duration-500"
+                    title={`Takeaway: ${takeawayPct}%`}
+                  />
+                </>
+              )}
             </div>
 
-            {/* Details */}
             <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
               <div className="bg-orange-50/70 p-2.5 rounded-xl border border-orange-200 text-center">
                 <div className="flex items-center justify-center gap-1 text-orange-700 font-black text-[10px] uppercase mb-0.5">
@@ -896,6 +1219,192 @@ export default function OverviewMetrics() {
                   {operational.takeaway.orders} parcels
                 </span>
               </div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      {/* ========================================================= */}
+      {/* 6. LOW-RATING FEEDBACK SUMMARY (<= 3 STARS) */}
+      {/* ========================================================= */}
+      <section className="space-y-3.5">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center font-black">
+              6
+            </div>
+            <div>
+              <h3 className="text-sm font-black text-stone-900 uppercase tracking-wider">
+                Low-Rating Feedback Summary (≤ 3★ Attention Required)
+              </h3>
+              <p className="text-[11px] font-bold text-stone-400">
+                Reviews requiring operational inspection, customer care follow-up, or service recovery
+              </p>
+            </div>
+          </div>
+
+          {onNavigateTab && (
+            <button
+              onClick={() => onNavigateTab("reviews")}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-white border border-stone-200 hover:border-orange-300 hover:text-orange-600 transition shadow-2xs text-stone-700 cursor-pointer"
+            >
+              <span>Manage in Feedback Hub</span>
+              <ArrowRight size={13} />
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          
+          {/* Card 6A: Low Rating Counter & Status */}
+          <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-2xs space-y-4 flex flex-col justify-between">
+            <div className="flex justify-between items-start">
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-widest text-stone-400 block mb-1">
+                  Critical Reviews (≤ 3★)
+                </span>
+                <div className="flex items-baseline gap-2">
+                  <p className="text-3xl font-black text-rose-600 tracking-tight">
+                    {feedbackSummary.lowRatingCount}
+                  </p>
+                  <span className="text-xs font-bold text-stone-400">
+                    avg {feedbackSummary.avgLowRating}★ on critical reviews
+                  </span>
+                </div>
+              </div>
+
+              <div className="w-10 h-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-100">
+                <AlertCircle size={20} />
+              </div>
+            </div>
+
+            <div className="bg-[#faf9f6] p-3 rounded-2xl border border-stone-200/60 space-y-2 text-xs">
+              <div className="flex justify-between items-center font-bold">
+                <span className="text-stone-600">Pending Resolution:</span>
+                <span
+                  className={`px-2 py-0.5 rounded-md font-black text-[10px] uppercase border ${
+                    feedbackSummary.unresolvedLowCount > 0
+                      ? "bg-rose-100 text-rose-800 border-rose-300 animate-pulse"
+                      : "bg-emerald-100 text-emerald-800 border-emerald-200"
+                  }`}
+                >
+                  {feedbackSummary.unresolvedLowCount > 0
+                    ? `${feedbackSummary.unresolvedLowCount} Action Needed`
+                    : "All Resolved ✓"}
+                </span>
+              </div>
+              <div className="flex justify-between items-center font-bold text-stone-500 text-[11px]">
+                <span>Source:</span>
+                <span>Bill QR & Table Standees</span>
+              </div>
+            </div>
+
+            {onNavigateTab && (
+              <button
+                onClick={() => onNavigateTab("reviews")}
+                className="w-full py-2 bg-stone-900 hover:bg-stone-800 text-white font-black text-xs rounded-xl shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <MessageSquare size={13} />
+                <span>Open Guest Feedback Portal</span>
+              </button>
+            )}
+          </div>
+
+          {/* Card 6B & 6C: Recent Low Rating Incident Logs (Spans 2 cols) */}
+          <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-2xs space-y-3 lg:col-span-2">
+            <div className="flex justify-between items-center pb-2 border-b border-stone-100">
+              <span className="text-xs font-black uppercase text-stone-900 flex items-center gap-1.5">
+                <Star size={15} className="text-amber-500 fill-amber-500" />
+                <span>Recent Low-Rating Entries (≤ 3★)</span>
+              </span>
+              <span className="text-[10px] font-bold text-stone-400 uppercase">
+                Last 5 logged incidents
+              </span>
+            </div>
+
+            <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+              {feedbackSummary.recentLowRatings.length === 0 ? (
+                <div className="py-8 flex flex-col items-center justify-center text-center">
+                  <CheckCircle2 size={32} className="text-emerald-500 mb-2" />
+                  <p className="text-sm font-black text-stone-800">Zero Critical Reviews</p>
+                  <p className="text-xs text-stone-400 font-bold mt-0.5">
+                    Guests have reported 4★ and 5★ dining satisfaction across active orders!
+                  </p>
+                </div>
+              ) : (
+                feedbackSummary.recentLowRatings.map((fb) => (
+                  <div
+                    key={fb.id}
+                    className="p-3 rounded-2xl bg-[#faf9f6] border border-stone-200/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                  >
+                    <div className="space-y-1 min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {/* Stars */}
+                        <div className="flex items-center gap-0.5 text-amber-500">
+                          {Array.from({ length: 5 }).map((_, idx) => (
+                            <Star
+                              key={idx}
+                              size={12}
+                              className={
+                                idx < fb.overallRating
+                                  ? "fill-amber-400 text-amber-400"
+                                  : "text-stone-300"
+                              }
+                            />
+                          ))}
+                        </div>
+
+                        <span className="font-black text-stone-900">
+                          {fb.customerName || "Anonymous Guest"}
+                        </span>
+
+                        {fb.tableNumber && (
+                          <span className="px-1.5 py-0.2 rounded bg-stone-200 text-stone-700 text-[10px] font-bold">
+                            Table #{fb.tableNumber}
+                          </span>
+                        )}
+
+                        <span
+                          className={`text-[9px] font-black uppercase px-2 py-0.5 rounded ${
+                            fb.isResolved
+                              ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                              : "bg-rose-100 text-rose-800 border border-rose-200"
+                          }`}
+                        >
+                          {fb.isResolved ? "Resolved" : "Unresolved"}
+                        </span>
+                      </div>
+
+                      <p className="text-xs font-semibold text-stone-700 italic">
+                        {fb.comment ? `"${fb.comment}"` : <span className="text-stone-400 font-normal">No comment text provided</span>}
+                      </p>
+
+                      {fb.tags && fb.tags.length > 0 && (
+                        <div className="flex items-center gap-1 flex-wrap pt-0.5">
+                          {fb.tags.map((tag) => (
+                            <span
+                              key={tag}
+                              className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-stone-200/80 text-stone-700"
+                            >
+                              #{tag}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="text-[10px] font-bold text-stone-400 shrink-0 text-left sm:text-right">
+                      {new Date(fb.createdAt).toLocaleDateString("en-IN", {
+                        day: "numeric",
+                        month: "short",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
 

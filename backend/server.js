@@ -46,6 +46,7 @@ app.use("/admin/billing", billingRoutes);
 app.use("/admin/kitchen", kitchenRoutes);
 app.use("/admin/waiter", waiterRoutes);
 app.use("/admin/auth", authRoutes);
+app.use("/auth", authRoutes);
 app.use("/management/floor", floorRoutes);
 app.use("/management/hr", attendanceRoutes);
 app.use("/management", managementRoutes);

@@ -36,6 +36,7 @@ import {
   Search,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import StaffRouteGuard from "@/components/StaffRouteGuard";
 
 interface ReadyItem {
   id: string;
@@ -201,38 +202,17 @@ export default function WaiterDashboard() {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
   const router = useRouter();
 
-  const [isAuthorized, setIsAuthorized] = useState(false);
-
+  // Load current logged-in Waiter details
   useEffect(() => {
-    const role = localStorage.getItem("staff_role");
-    const expiry = localStorage.getItem("staff_expiry");
     const staffId = localStorage.getItem("staff_id") || "";
     const staffDbId = localStorage.getItem("staff_db_id") || "";
-    const staffName = localStorage.getItem("staff_name") || "";
-    const now = new Date().getTime();
-
-    if (!role || !expiry || now > parseInt(expiry)) {
-      localStorage.clear();
-      router.push("/login");
-      return;
-    }
-
-    // Waiter page is strictly for waiters
-    if (role !== "waiter") {
-      if (role === "kitchen") router.push("/kitchen");
-      else if (role === "billing") router.push("/billing");
-      else if (role === "manager") router.push("/management");
-      else router.push("/login");
-      return;
-    }
-
+    const staffName = localStorage.getItem("staff_name") || "Waiter Staff";
     setCurrentStaff({
       id: staffDbId,
       name: staffName,
       employeeId: staffId,
     });
-    setIsAuthorized(true);
-  }, [router]);
+  }, []);
 
   const fetchTasks = useCallback(async () => {
     try {
@@ -757,12 +737,12 @@ export default function WaiterDashboard() {
     return acc;
   }, {} as Record<number, ReadyItem[]>);
 
-  if (!isAuthorized || loading) {
+  if (loading) {
     return (
       <div className="min-h-screen bg-[#faf9f6] flex flex-col items-center justify-center text-stone-500 font-sans">
         <Utensils size={40} className="animate-bounce mb-3 text-orange-500" />
         <p className="font-bold text-xs uppercase tracking-widest">
-          {!isAuthorized ? "Authenticating Waiter Terminal..." : "Syncing Waiter Copilot..."}
+          Syncing Waiter Copilot...
         </p>
       </div>
     );
@@ -784,7 +764,8 @@ export default function WaiterDashboard() {
     : null;
 
   return (
-    <div className="min-h-screen bg-[#faf9f6] text-stone-900 pb-28 font-sans selection:bg-orange-500/20">
+    <StaffRouteGuard allowedRoles={["waiter", "manager"]} portalName="Waiter Service Portal">
+      <div className="min-h-screen bg-[#faf9f6] text-stone-900 pb-28 font-sans selection:bg-orange-500/20">
       
       {/* Top Header */}
       <header className="bg-white px-5 py-4 shadow-2xs border-b border-stone-200/80 sticky top-0 z-20 flex justify-between items-center">
@@ -2548,5 +2529,6 @@ export default function WaiterDashboard() {
       </nav>
 
     </div>
+    </StaffRouteGuard>
   );
 }

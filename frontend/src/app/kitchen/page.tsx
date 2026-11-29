@@ -22,6 +22,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import StaffRouteGuard from "@/components/StaffRouteGuard";
 
 interface KitchenItem {
   id: string;
@@ -83,39 +84,18 @@ export default function KitchenDashboard() {
 
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
   const router = useRouter();
-  const [isAuthorized, setIsAuthorized] = useState(false);
 
-  // Shift Expiry & Role Verification Logic: Kitchen / Chef ONLY
+  // Load current logged-in Chef details
   useEffect(() => {
-    const role = localStorage.getItem("staff_role");
-    const expiry = localStorage.getItem("staff_expiry");
     const staffId = localStorage.getItem("staff_id") || "";
     const staffDbId = localStorage.getItem("staff_db_id") || "";
-    const staffName = localStorage.getItem("staff_name") || "";
-    const now = new Date().getTime();
-
-    if (!role || !expiry || now > parseInt(expiry)) {
-      localStorage.clear();
-      router.push("/login");
-      return;
-    }
-
-    if (role !== "kitchen") {
-      // Kitchen page is strictly for chefs
-      if (role === "waiter") router.push("/waiter");
-      else if (role === "billing") router.push("/billing");
-      else if (role === "manager") router.push("/management");
-      else router.push("/login");
-      return;
-    }
-
+    const staffName = localStorage.getItem("staff_name") || "Kitchen Staff";
     setCurrentChef({
       id: staffDbId,
       name: staffName,
       employeeId: staffId,
     });
-    setIsAuthorized(true);
-  }, [router]);
+  }, []);
 
   // Fetch Orders
   const fetchKitchenOrders = async () => {
@@ -394,12 +374,12 @@ export default function KitchenDashboard() {
 
   const allDayData = getAllDayTotals();
 
-  if (!isAuthorized || loading) {
+  if (loading) {
     return (
       <div className="min-h-screen bg-[#faf9f6] flex flex-col items-center justify-center text-stone-500 font-sans">
         <ChefHat size={48} className="animate-bounce mb-3 text-orange-500" />
         <h2 className="text-lg font-black uppercase tracking-widest text-stone-900">
-          {!isAuthorized ? "Authenticating Kitchen Terminal..." : "Initializing Kitchen Display..."}
+          Initializing Kitchen Display...
         </h2>
         <p className="text-xs text-stone-400 font-bold mt-1">Connecting to live station queue</p>
       </div>
@@ -407,7 +387,8 @@ export default function KitchenDashboard() {
   }
 
   return (
-    <div className="min-h-screen bg-[#faf9f6] text-stone-900 p-4 sm:p-6 font-sans selection:bg-orange-500/20">
+    <StaffRouteGuard allowedRoles={["kitchen", "manager"]} portalName="Kitchen Display System (KDS)">
+      <div className="min-h-screen bg-[#faf9f6] text-stone-900 p-4 sm:p-6 font-sans selection:bg-orange-500/20">
       
       {/* Top KDS Header */}
       <header className="bg-white p-4 sm:p-5 rounded-3xl shadow-2xs border border-stone-200/80 mb-6 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4">
@@ -878,5 +859,6 @@ export default function KitchenDashboard() {
       )}
 
     </div>
+    </StaffRouteGuard>
   );
 }

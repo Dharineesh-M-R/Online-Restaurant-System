@@ -23,61 +23,20 @@ import OverviewMetrics from "./components/OverviewMetrics";
 import StaffRoster from "./components/StaffRoster";
 import GuestFeedback from "./components/GuestFeedback";
 import TableManager from "./components/TableManager";
+import StaffRouteGuard from "@/components/StaffRouteGuard";
 
 export default function ManagementDashboard() {
   const [activeTab, setActiveTab] = useState("dashboard");
-  const [isAuthorized, setIsAuthorized] = useState(false);
   const router = useRouter();
-
-  // Auth Check: STRICT RESTAURANT MANAGER ONLY (Billing staff, chefs, and waiters are barred)
-  useEffect(() => {
-    const role = localStorage.getItem("staff_role");
-    const expiry = localStorage.getItem("staff_expiry");
-    const now = new Date().getTime();
-
-    if (!role || !expiry || now > parseInt(expiry)) {
-      localStorage.clear();
-      router.push("/login");
-      return;
-    }
-
-    if (role !== "manager") {
-      // Role-specific redirect: Billing staff must only access billing page
-      if (role === "billing") {
-        router.push("/billing");
-      } else if (role === "waiter") {
-        router.push("/waiter");
-      } else if (role === "kitchen") {
-        router.push("/kitchen");
-      } else {
-        router.push("/login");
-      }
-      return;
-    }
-
-    setIsAuthorized(true);
-  }, [router]);
 
   const handleLogout = () => {
     localStorage.clear();
     router.push("/login");
   };
 
-  if (!isAuthorized) {
-    return (
-      <div className="min-h-screen bg-[#faf9f6] flex items-center justify-center font-sans">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-8 h-8 border-3 border-orange-500 border-t-transparent rounded-full animate-spin" />
-          <p className="text-stone-500 text-xs font-bold uppercase tracking-widest">
-            Authenticating Manager Session...
-          </p>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen bg-[#faf9f6] flex font-sans selection:bg-orange-500/20">
+    <StaffRouteGuard allowedRoles={["manager"]} portalName="Management Console">
+      <div className="min-h-screen bg-[#faf9f6] flex font-sans selection:bg-orange-500/20">
       
       {/* Sidebar Navigation */}
       <aside className="w-64 bg-white border-r border-stone-200/80 hidden md:flex flex-col justify-between">
@@ -233,7 +192,7 @@ export default function ManagementDashboard() {
 
         {/* Tab Body */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-          {activeTab === "dashboard" && <OverviewMetrics />}
+          {activeTab === "dashboard" && <OverviewMetrics onNavigateTab={(tab) => setActiveTab(tab as any)} />}
           {activeTab === "billing" && <BillingHistory />}
           {activeTab === "tables" && <TableManager />}
           {activeTab === "menu" && <MenuEditor />}
@@ -261,5 +220,6 @@ export default function ManagementDashboard() {
       </main>
 
     </div>
+    </StaffRouteGuard>
   );
 }

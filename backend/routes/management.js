@@ -274,19 +274,26 @@ router.get("/overview", async (req, res) => {
     const { data: allOrderItems } = await supabase
       .from("order_items")
       .select(`
-        id, quantity, price, status,
-        menu_items ( id, name, is_available, categories ( name ) )
+        id, quantity, price, packaging_charge, status,
+        menu_items ( id, name, is_available, dietary_type, categories ( id, name ) )
       `)
       .neq("status", "cancelled");
 
     const dishAggregates = {};
+    const categoryAggregates = {};
+
     (allOrderItems || []).forEach((item) => {
       const name = item.menu_items?.name;
       if (!name) return;
+      const catName = item.menu_items?.categories?.name || "General";
+      const qty = Number(item.quantity || 1);
+      const lineTotal = Number(item.price || 0) * qty + Number(item.packaging_charge || 0) * qty;
+
       if (!dishAggregates[name]) {
         dishAggregates[name] = {
           name,
-          category: item.menu_items?.categories?.name || "General",
+          category: catName,
+          dietaryType: item.menu_items?.dietary_type || "veg",
           quantity: 0,
           revenue: 0,
           price: Number(item.price || 0),
@@ -294,16 +301,38 @@ router.get("/overview", async (req, res) => {
           oosCount: 0,
         };
       }
-      dishAggregates[name].quantity += Number(item.quantity || 1);
-      dishAggregates[name].revenue += Number(item.price || 0) * Number(item.quantity || 1);
+      dishAggregates[name].quantity += qty;
+      dishAggregates[name].revenue += lineTotal;
       if (item.status === "out_of_stock") {
-        dishAggregates[name].oosCount += Number(item.quantity || 1);
+        dishAggregates[name].oosCount += qty;
       }
+
+      if (!categoryAggregates[catName]) {
+        categoryAggregates[catName] = {
+          name: catName,
+          quantity: 0,
+          revenue: 0,
+          dishes: new Set(),
+        };
+      }
+      categoryAggregates[catName].quantity += qty;
+      categoryAggregates[catName].revenue += lineTotal;
+      categoryAggregates[catName].dishes.add(name);
     });
 
     const allDishes = Object.values(dishAggregates);
     const topMovers = [...allDishes].sort((a, b) => b.quantity - a.quantity).slice(0, 5);
     const highestRevenue = [...allDishes].sort((a, b) => b.revenue - a.revenue).slice(0, 5);
+
+    const topCategories = Object.values(categoryAggregates)
+      .map((c) => ({
+        name: c.name,
+        quantity: c.quantity,
+        revenue: c.revenue,
+        dishesCount: c.dishes.size,
+      }))
+      .sort((a, b) => b.quantity - a.quantity)
+      .slice(0, 5);
 
     // 3b. 86 / Out of stock items
     const { data: oosMenuItems } = await supabase
@@ -320,21 +349,70 @@ router.get("/overview", async (req, res) => {
       timesOrdered: dishAggregates[m.name]?.quantity || 0,
     }));
 
-    // 4. Operational Efficiency: Turnaround & Kitchen Time
+    // 3c. Peak Dining Hours (Asia/Kolkata - IST: UTC+05:30)
+    const hourlyStats = Array.from({ length: 24 }, (_, h) => {
+      const ampm = h >= 12 ? "PM" : "AM";
+      const displayH = h % 12 === 0 ? 12 : h % 12;
+      return {
+        hour: h,
+        label: `${displayH} ${ampm}`,
+        ordersCount: 0,
+        revenue: 0,
+      };
+    });
+
+    formattedOrders.forEach((o) => {
+      if (o.createdAt) {
+        try {
+          const d = new Date(o.createdAt);
+          const formatter = new Intl.DateTimeFormat("en-US", {
+            timeZone: "Asia/Kolkata",
+            hour: "numeric",
+            hour12: false,
+          });
+          const istHour = parseInt(formatter.format(d), 10) % 24;
+          if (!isNaN(istHour) && hourlyStats[istHour]) {
+            hourlyStats[istHour].ordersCount += 1;
+            hourlyStats[istHour].revenue += o.totalAmount;
+          }
+        } catch (e) {
+          // Fallback to UTC if Intl fails
+          const istHour = (new Date(o.createdAt).getUTCHours() + 5) % 24;
+          if (hourlyStats[istHour]) {
+            hourlyStats[istHour].ordersCount += 1;
+            hourlyStats[istHour].revenue += o.totalAmount;
+          }
+        }
+      }
+    });
+
+    let peakHour = null;
+    let maxHourOrders = 0;
+    hourlyStats.forEach((hs) => {
+      if (hs.ordersCount > maxHourOrders) {
+        maxHourOrders = hs.ordersCount;
+        peakHour = hs;
+      }
+    });
+    if (!peakHour) {
+      peakHour = { hour: 13, label: "None", ordersCount: 0, revenue: 0 };
+    }
+
+    // 4. Operational Efficiency: Turnaround & Kitchen Time (Dine-in Tables <= 100)
     const { data: completedSessions } = await supabase
       .from("table_sessions")
-      .select("session_id, table_number, created_at, updated_at")
-      .eq("status", "completed");
+      .select("session_id, table_number, created_at, updated_at, status")
+      .in("status", ["completed", "closed"]);
 
     let totalTurnaroundMinutes = 0;
     let turnaroundCount = 0;
 
     (completedSessions || []).forEach((s) => {
-      if (s.created_at && s.updated_at) {
+      if (Number(s.table_number) <= 100 && s.created_at && s.updated_at) {
         const start = new Date(s.created_at).getTime();
         const end = new Date(s.updated_at).getTime();
         const diffMins = Math.round((end - start) / 60000);
-        if (diffMins >= 5 && diffMins <= 180) {
+        if (diffMins >= 5 && diffMins <= 240) {
           totalTurnaroundMinutes += diffMins;
           turnaroundCount++;
         }
@@ -343,9 +421,43 @@ router.get("/overview", async (req, res) => {
 
     const avgTurnaroundMinutes = turnaroundCount > 0 
       ? Math.round(totalTurnaroundMinutes / turnaroundCount)
-      : 42;
+      : 0;
 
-    const avgKitchenMinutes = totalKitchenLoad > 20 ? 18.5 : totalKitchenLoad > 10 ? 14.2 : 11.8;
+    // Calculate actual kitchen ticket time from served items if available
+    let totalKitchenMinutes = 0;
+    let servedCount = 0;
+
+    try {
+      const { data: servedItems } = await supabase
+        .from("order_serves")
+        .select("created_at, served_at, order_items(created_at)")
+        .order("created_at", { ascending: false })
+        .limit(50);
+
+      (servedItems || []).forEach((si) => {
+        const start = si.order_items?.created_at;
+        const end = si.served_at || si.created_at;
+        if (start && end) {
+          const diffMins = Math.round((new Date(end).getTime() - new Date(start).getTime()) / 60000);
+          if (diffMins > 0 && diffMins <= 180) {
+            totalKitchenMinutes += diffMins;
+            servedCount++;
+          }
+        }
+      });
+    } catch (e) {
+      // Fallback if relation not supported
+    }
+
+    const avgKitchenMinutes = servedCount > 0
+      ? Math.round((totalKitchenMinutes / servedCount) * 10) / 10
+      : totalKitchenLoad > 20
+      ? 18.5
+      : totalKitchenLoad > 10
+      ? 14.2
+      : totalKitchenLoad > 0
+      ? 11.8
+      : 0;
 
     // Dine-In vs. Takeaway (Parcels) split
     let dineInOrders = 0;
@@ -362,6 +474,46 @@ router.get("/overview", async (req, res) => {
         dineInRevenue += o.totalAmount;
       }
     });
+
+    // 5. Low-Rating Feedback Summary (Overall Rating <= 3)
+    let lowRatingCount = 0;
+    let unresolvedLowCount = 0;
+    let avgLowRating = 0;
+    let recentLowRatings = [];
+
+    try {
+      const { data: lowFeedbackData } = await supabase
+        .from("guest_feedback")
+        .select(`
+          id, overall_rating, food_rating, service_rating, ambience_rating,
+          tags, comment, customer_name, customer_phone, table_number, is_resolved, created_at
+        `)
+        .lte("overall_rating", 3)
+        .order("created_at", { ascending: false });
+
+      if (lowFeedbackData) {
+        lowRatingCount = lowFeedbackData.length;
+        unresolvedLowCount = lowFeedbackData.filter((f) => !f.is_resolved).length;
+        const totalLowStars = lowFeedbackData.reduce((acc, f) => acc + Number(f.overall_rating || 0), 0);
+        avgLowRating = lowRatingCount > 0 ? Number((totalLowStars / lowRatingCount).toFixed(1)) : 0;
+        recentLowRatings = lowFeedbackData.slice(0, 5).map((f) => ({
+          id: f.id,
+          overallRating: Number(f.overall_rating || 0),
+          foodRating: f.food_rating ? Number(f.food_rating) : null,
+          serviceRating: f.service_rating ? Number(f.service_rating) : null,
+          ambienceRating: f.ambience_rating ? Number(f.ambience_rating) : null,
+          tags: Array.isArray(f.tags) ? f.tags : [],
+          comment: f.comment || "",
+          customerName: f.customer_name || "Guest",
+          customerPhone: f.customer_phone || "",
+          tableNumber: f.table_number || null,
+          isResolved: f.is_resolved === true,
+          createdAt: f.created_at,
+        }));
+      }
+    } catch (fbErr) {
+      console.warn("Guest feedback lookup error:", fbErr.message);
+    }
 
     res.json({
       liveFloor: {
@@ -383,14 +535,27 @@ router.get("/overview", async (req, res) => {
       orders: formattedOrders,
       menuAnalytics: {
         topMovers,
+        topDishes: topMovers,
+        topCategories,
         highestRevenue,
         oosReport,
+      },
+      peakHours: {
+        hourlyBreakdown: hourlyStats,
+        peakHour,
       },
       operational: {
         avgKitchenMinutes,
         avgTurnaroundMinutes,
+        completedSessionCount: turnaroundCount,
         dineIn: { orders: dineInOrders, revenue: dineInRevenue },
         takeaway: { orders: takeawayOrders, revenue: takeawayRevenue },
+      },
+      feedbackSummary: {
+        lowRatingCount,
+        unresolvedLowCount,
+        avgLowRating,
+        recentLowRatings,
       },
     });
   } catch (err) {

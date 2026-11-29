@@ -18,7 +18,7 @@
       "pin": "1234",
       "phone": "9876543210",
       "hourly_wage": 120,
-      "status": "active"
+      "status": "inactive"
     },
     {
       "id": "8fe45b9f-2c9f-45c6-8a1e-3d7501fd01f0",
@@ -28,7 +28,7 @@
       "pin": "6597",
       "phone": "98765-43210",
       "hourly_wage": 120,
-      "status": "active"
+      "status": "inactive"
     },
     {
       "id": "a53e6172-c834-43ba-aba7-d8231d177999",
