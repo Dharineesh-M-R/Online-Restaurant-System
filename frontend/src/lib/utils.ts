@@ -24,15 +24,22 @@ export function getDistanceFromLatLonInM(
 }
 
 export function getApiUrl(): string {
+  // If explicitly configured via environment variable (e.g. in Vercel production), always use it
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL.replace(/\/$/, "");
+  }
+
   if (typeof window !== "undefined") {
-    // When running in browser on localhost or loopback, always prioritize local port 5000
+    // When running in browser on localhost or loopback, prioritize local port 5000
     if (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") {
       return "http://localhost:5000";
     }
-    // When accessed via LAN IP or hostname (e.g. mobile phone on Wi-Fi), use current host with port 5000
-    if (window.location.hostname) {
+    // If accessed via a raw IP address (e.g. mobile phone testing over local Wi-Fi / LAN)
+    const isIpAddress = /^(\d{1,3}\.){3}\d{1,3}$/.test(window.location.hostname);
+    if (isIpAddress) {
       return `${window.location.protocol}//${window.location.hostname}:5000`;
     }
   }
-  return process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+
+  return "http://localhost:5000";
 }
