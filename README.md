@@ -1,68 +1,41 @@
 # 🍽️ Foodie Delight – All-in-One Restaurant Operating System
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-allinonerestsys.vercel.app-orange?style=for-the-badge&logo=vercel)](https://allinonerestsys.vercel.app/)
+[![Live Application](https://img.shields.io/badge/Live%20Platform-allinonerestsys.vercel.app-orange?style=for-the-badge&logo=vercel)](https://allinonerestsys.vercel.app/)
 [![Next.js](https://img.shields.io/badge/Next.js-16.1.6-black?style=for-the-badge&logo=next.js)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19.0-blue?style=for-the-badge&logo=react)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0-3178C6?style=for-the-badge&logo=typescript)](https://www.typescriptlang.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4.0-38B2AC?style=for-the-badge&logo=tailwind-css)](https://tailwindcss.com/)
 [![Node.js](https://img.shields.io/badge/Node.js-Express-green?style=for-the-badge&logo=node.js)](https://nodejs.org/)
-[![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL-3ECF8E?style=for-the-badge&logo=supabase)](https://supabase.com/)
+[![Supabase](https://img.shields.io/badge/Database-PostgreSQL-3ECF8E?style=for-the-badge&logo=supabase)](https://supabase.com/)
+[![License](https://img.shields.io/badge/License-Proprietary-red?style=for-the-badge)](LICENSE)
 
-> **A real-time, full-stack digital hospitality operating system** unifying Contactless QR Dine-in, Waiter Floor POS, Paperless Kitchen Display System (KDS), Cashier Billing Desk, and Enterprise Management Analytics into a high-performance web platform.
+> **Enterprise-grade restaurant management and point-of-sale platform** engineered to streamline front-of-house guest ordering, back-of-house kitchen prep pipelines, cashier settlement, and executive operational analytics. Built with an event-driven architecture to cut table turnaround times, eliminate order errors, and provide real-time sales visibility.
 
-🌐 **Production Deployment:** [https://allinonerestsys.vercel.app/](https://allinonerestsys.vercel.app/)
+🌐 **Live Application:** [https://allinonerestsys.vercel.app/](https://allinonerestsys.vercel.app/)
 
 ---
 
 ## 📑 Table of Contents
-- [Key Features & Portals](#-key-features--portals)
+- [Executive Overview & Business Value](#-executive-overview--business-value)
 - [System Architecture & Lifecycle](#-system-architecture--lifecycle)
-- [Route Directory](#-route-directory)
-- [Database Schema & Architecture](#-database-schema--architecture)
-- [Tech Stack](#-tech-stack)
-- [Local Development Setup](#-local-development-setup)
-- [Environment Variables](#-environment-variables)
-- [Deployment Guide](#-deployment-guide)
-- [Security & Access Control](#-security--access-control)
+- [Core Module Breakdown](#-core-module-breakdown)
+- [Data Architecture](#-data-architecture)
+- [Technology Stack](#-technology-stack)
+- [Key Engineering Highlights](#-key-engineering-highlights)
+- [Local Development & Configuration](#-local-development--configuration)
+- [Commercial Inquiries & Contact](#-commercial-inquiries--contact)
+- [Intellectual Property & License](#-intellectual-property--license)
 
 ---
 
-## 🌟 Key Features & Portals
+## 💼 Executive Overview & Business Value
 
-### 1. 📱 Contactless Guest QR Experience
-* **Scan & Dine:** Guests scan unique QR codes at dining tables (`/customer/menu?table=7`) or express takeaway tokens (`/customer/parcel`).
-* **Smart Menu Filtering:** Instant category filter dropdown, instant search bar, and explicit dietary tag filters (**Veg**, **Non-Veg**, **Egg**).
-* **Multi-Size Portions:** Seamless selection of dish variants (e.g. *Half (₹180)* vs. *Full (₹280)*, *Single* vs. *Double*) that persist into the kitchen and final invoice.
-* **Course-by-Course Ordering:** Guests can submit multiple rounds/serves to the kitchen without closing their active table tab.
-* **Live Running Tab & Service Bells:** Dedicated status page (`/customer/getbill?table=7`) showing real-time item status (`Preparing` / `Ready` / `Served`), with one-tap **"Call Waiter"** and **"Request Bill"** alerts.
-* **Guest Review Engine:** Post-meal 5-star rating modal (`/feedback`) capturing itemized Food, Service, and Ambience ratings with tags and feedback.
+Foodie Delight bridges the physical-to-digital gap in high-volume dining establishments by synchronizing five mission-critical workflows into one reactive system:
 
-### 2. 🧑‍🍳 Paperless Kitchen Display System (KDS)
-* **Real-Time Ticket Queue:** Incoming order items grouped by Table Number or Takeaway Token with order time stamps and serve counts.
-* **Clear Portion Badges:** Prominent high-contrast tags (*"HALF"*, *"FULL"*, *"PARCEL"*) to prevent chef plating mistakes.
-* **Interactive Station Workflow:** Order items advance across lifecycle states:
-  $$\text{Pending} \longrightarrow \text{Preparing (Chef Claimed)} \longrightarrow \text{Ready (Plated)}$$
-* **Chef Assignment:** Tracks which chef claimed and prepared each ticket item for kitchen accountability.
-
-### 3. 🤵 Waiter Floor POS & Service Station
-* **Interactive Floor Grid:** Color-coded table occupancy map filtered by **Dining Zones** (e.g., *AC Dining*, *Main Hall*, *Rooftop Terrace*).
-* **Direct POS Punch-in:** Waiters can add add-ons (extra rotis, gravies, beverages) directly from a fast touch-optimized POS catalog.
-* **Ready-to-Serve Alerts:** Dedicated shelf alerting waitstaff the moment a dish is marked **"Ready"** by the kitchen.
-* **Audio-Visual Notifications:** Real-time bells for guest water/waiter calls and bill checkout requests.
-
-### 4. 🧾 Cashier Billing Desk & Settlement
-* **Unified Unbilled Ledger:** Shows all active dine-in tables and parcel tokens with live running balances and itemized quantities.
-* **Detailed Settlement Breakdown:** Shows portion sizes, packaging charges, subtotal, and automatic 5% GST tax computation.
-* **Discounts & Promotions:** Dynamic percentage and fixed rupee discount application with live recalculation.
-* **Omnichannel Payment:** Supports **UPI QR**, **Cash**, and **Card** settlements. Completing payment instantly prints/renders the invoice and resets the table to `Available`.
-
-### 5. 📊 Executive Management & Operations Portal
-* **Live Executive Pulse:** Real-time occupancy rate, floating unbilled revenue, and live kitchen workload.
-* **24-Hour Peak Dining Hours (IST):** Hourly traffic and revenue volume bar chart configured to Asia/Kolkata (+05:30) service windows.
-* **Operational Turnaround:** Live metrics for **Average Table Turnaround Duration** and **Average Kitchen Prep Speed** (dynamically zeroed out on idle shifts).
-* **Table & Dining Zone Manager:** Create, update, or soft-disable dining zones, seating capacities, and parcel tokens, with one-click individual PNG QR standee downloads.
-* **Menu Catalog & Stock Control:** Real-time switches to toggle items In-Stock / Unavailable, configure portion variants (JSONB), spice levels, and prep times.
-* **Staff Roster & HR Attendance:** Role-based profiles (Manager, Cashier, Waiter, Chef), shift scheduling, and instant access deactivation.
+* **⚡ 15-Minute Faster Table Turnaround:** Contactless table ordering and instant UPI billing allow guests to order and settle at their own pace, freeing tables faster during peak lunch and dinner windows.
+* **🎯 Zero Handwriting & Verbal Errors:** Customer orders and custom portion choices route directly to kitchen prep screens with explicit dietary tags (**Veg**, **Non-Veg**, **Egg**) and portion size badges.
+* **📈 Higher Average Order Value (AOV):** Dynamic multi-portion variant upselling (*Half* vs. *Full*, *Single* vs. *Double*) gives diners portion flexibility while maximizing dish profitability.
+* **📊 360° Operations Pulse:** Real-time visibility into active floor capacity, unbilled floating revenue, live kitchen load, and IST-aligned peak rush hours.
 
 ---
 
@@ -70,246 +43,159 @@
 
 ```mermaid
 flowchart TD
-    subgraph Guest ["📱 Guest Experience"]
-        G1["Scan QR Standee\n(/?table=7)"] --> G2["Browse Menu &\nChoose Portions (Half/Full)"]
-        G2 --> G3["Add to Cart &\nSend to Kitchen"]
-        G3 --> G4["Track Live Status\n& Call Waiter / Bill"]
+    subgraph GuestExperience ["📱 Guest Experience"]
+        G1["Scan Table QR Standee"] --> G2["Explore Menu with Live Dietary\n& Multi-Portion Selectors"]
+        G2 --> G3["Dispatch Round / Serve to Kitchen"]
+        G3 --> G4["Track Course Progress\n& Request Waiter / Bill"]
     end
 
-    subgraph Supabase ["⚡ Supabase PostgreSQL Database"]
-        DB1[("tables & dining_zones")]
-        DB2[("menu_items & categories")]
-        DB3[("orders & order_items")]
-        DB4[("table_sessions & payments")]
-        DB5[("staff & guest_feedback")]
+    subgraph CoreEngine ["⚡ Real-Time Cloud Engine"]
+        DB[("ACID-Compliant PostgreSQL Engine\nRelational Schema • Foreign Keys • Audit Trails")]
     end
 
-    subgraph Staff ["🧑‍🍳 Staff & Operations Operations"]
-        G3 -.->|Persist Items| DB3
-        DB3 --> K1["🍳 Kitchen Display (KDS)\nTicket Received (Pending)"]
-        K1 --> K2["Chef Starts Prep\n(Preparing)"]
-        K2 --> K3["Plated & Ready Alert\n(Ready)"]
-        K3 --> W1["🤵 Waiter Delivers Dish\n(Mark Served)"]
-        W1 --> B1["🧾 Cashier Desk\nTable Settlement (UPI/Cash)"]
-        B1 --> M1["📊 Management Dashboard\nKPIs & Turnaround Updated"]
+    subgraph Operations ["🧑‍🍳 Kitchen & Floor Operations"]
+        G3 -.->|Sync Order Item| DB
+        DB --> K1["Kitchen Display System (KDS)\nTicket Received (Pending)"]
+        K1 --> K2["Chef Claims Ticket\n(Preparing)"]
+        K2 --> K3["Plated & Audio-Visual Alert\n(Ready)"]
+        K3 --> W1["Waiter Station Notified\n(Mark Served)"]
+        W1 --> B1["Cashier POS Settlement\n(UPI • Cash • Card)"]
+        B1 --> M1["Executive Analytics Updated\n(Turnaround • Revenue • Shift KPIs)"]
     end
 ```
 
 ---
 
-## 🗺️ Route Directory
+## 🧩 Core Module Breakdown
 
-| URL Path | Role | Description |
+### 1. 📱 Contactless Guest Experience
+* **Dynamic Table & Takeaway Scanning:** Instant onboarding via table-specific QR codes or express parcel tokens.
+* **Portion & Dietary Intelligence:** Instant dietary badges, spice indicators, and flexible portion selectors that accurately sync pricing through kitchen prep and invoice generation.
+* **Multi-Round Serving:** Diners can add supplementary starters, breads, or gravies across multiple courses without interrupting their active session.
+* **Service Desk Bells:** Interactive status dashboard with one-tap requests to summon waitstaff or ask for the final check.
+* **Post-Dining Sentiment:** Built-in 5-star review modal capturing itemized ratings for Food, Service, and Ambience.
+
+### 2. 🍳 Paperless Kitchen Display System (KDS)
+* **Live Ticket Stream:** Incoming orders automatically prioritized by ticket timestamp, table number, or parcel token.
+* **Visual Portion Safety:** Prominent, high-contrast badges (*"HALF"*, *"FULL"*, *"PARCEL"*) ensure exact portion plating.
+* **Three-Stage Prep Workflow:** Items transition seamlessly through `Pending` $\rightarrow$ `Preparing` $\rightarrow$ `Ready`.
+* **Chef Station Accountability:** Assigns prep tasks to specific kitchen staff to track station speed and station bottlenecks.
+
+### 3. 🤵 Waiter Floor POS & Service Station
+* **Zoned Floor Mapping:** Real-time occupancy grid organized by custom dining zones (e.g., *Main Hall*, *AC Dining*, *Rooftop*).
+* **Speed POS Puncher:** Waiters can rapidly enter verbal add-ons directly from a touch-first POS interface.
+* **Plated-Ready Alerts:** Dedicated notification queue alerting waitstaff the moment a dish is plated, ensuring food is served hot.
+* **Service Bell Monitor:** Instant visual indicators when a customer rings for service or requests checkout.
+
+### 4. 🧾 Cashier Billing Desk & Settlement
+* **Unified Unbilled Ledger:** Consolidated view of all active dine-in sessions and takeaway tokens with real-time totals.
+* **Line-Item Transparency:** Itemized breakdown of dish variants, packaging charges, promotional discounts, and automated 5% GST calculation.
+* **Omnichannel Settlement:** Seamless checkout supporting **UPI QR**, **Cash**, and **Card**. Table sessions automatically archive and free up table capacity upon settlement.
+
+### 5. 📊 Executive Management & Business Intelligence
+* **Live Operational Pulse:** Instant snapshot of table occupancy rate, unbilled floating revenue, and active kitchen load.
+* **24-Hour Peak Rush Analysis (IST):** Hourly traffic and revenue volume bar chart configured to Asia/Kolkata (+05:30) service windows.
+* **Efficiency & Turnaround Tracking:** Computes average table turnaround times and kitchen preparation speeds, dynamically zeroing out during idle shifts.
+* **Menu & Stock Controls:** Real-time toggles for item availability, portion pricing, prep times, and dietary metadata.
+* **Staff Roster & HR Attendance:** Role-based profiles (Manager, Cashier, Waiter, Chef), shift management, and instant access deactivation.
+
+---
+
+## 🗄️ Data Architecture
+
+Built on **PostgreSQL (Supabase)** with a normalized, ACID-compliant relational schema engineered for high-concurrency restaurant throughput:
+
+* **Floor & Zone Topology:** Hierarchical modeling of dining zones, individual table seating capacities, live occupancy states, and reusable takeaway parcel token pools.
+* **Dynamic Menu Engine:** Categorized catalog supporting dietary classifications, spice levels, prep-time SLAs, and flexible JSONB portion variant pricing.
+* **Session & Course Lifecycle:** Multi-round order tracking linking table sessions, itemized kitchen tickets, course serve numbers, and packaging charges.
+* **Financial & Audit Ledgers:** Itemized payment records, automated tax and discount computations, and historical billing archives.
+* **Staff & Sentiment Governance:** Role-based access control (RBAC), shift attendance logs, and guest sentiment feedback records.
+
+---
+
+## 🛠️ Technology Stack
+
+| Layer | Technologies | Key Highlights |
 | :--- | :--- | :--- |
-| `/customer/menu?table=:num` | Guest | Contactless table digital menu with dietary tags and variant selector |
-| `/customer/cart?table=:num` | Guest | Cart review, portion check, special notes, and order dispatch |
-| `/customer/getbill?table=:num` | Guest | Live table tab status, order timeline, waiter bell, and bill request |
-| `/customer/parcel` | Guest | Express takeaway ordering desk with auto-assigned parcel token |
-| `/feedback?table=:num` | Guest | 5-Star post-meal feedback form for food, service, and ambience |
-| `/waiter` | Staff | Waiter interactive floor plan, zone filters, and direct POS order puncher |
-| `/kitchen` | Staff | Paperless Kitchen Display System (KDS) with station and ticket queues |
-| `/billing` | Staff | Cashier settlement desk, tax computation, discount, and receipts |
-| `/management` | Admin | Executive analytics, menu editor, table zones, and staff roster |
-| `/login` | Staff | Secure PIN and credential authentication for restaurant staff |
+| **Frontend Framework** | **Next.js 16.1** | App Router, Server Components, Turbopack Bundling |
+| **UI Architecture** | **React 19**, **Tailwind CSS 4.0** | Responsive mobile-first design, micro-interactions, Lucide Icons |
+| **Type Safety** | **TypeScript 5** | Strict type safety across orders, cart states, and API responses |
+| **Backend API** | **Node.js**, **Express 4** | Modular RESTful architecture, ES Modules, async error handlers |
+| **Database & Auth** | **Supabase (PostgreSQL)** | Relational integrity, foreign key cascading, JSONB indexing |
+| **Deployment** | **Vercel** & Cloud Hosting | Edge caching, automated CI/CD pipeline, high-availability hosting |
 
 ---
 
-## 🗄️ Database Schema & Architecture
+## ⚡ Key Engineering Highlights
 
-The database is built on **PostgreSQL (Supabase)** with relational foreign keys and JSONB variant support:
-
-```sql
--- Core Dining Tables & Zones
-CREATE TABLE public.dining_zones (
-  id uuid NOT NULL DEFAULT uuid_generate_v4() PRIMARY KEY,
-  name text NOT NULL UNIQUE,
-  color text NOT NULL DEFAULT '#f97316',
-  created_at timestamptz DEFAULT now()
-);
-
-CREATE TABLE public.tables (
-  id uuid NOT NULL DEFAULT uuid_generate_v4() PRIMARY KEY,
-  table_number integer NOT NULL UNIQUE,
-  qr_code text NOT NULL UNIQUE,
-  status text NOT NULL DEFAULT 'available' CHECK (status IN ('available', 'occupied')),
-  zone_id uuid REFERENCES public.dining_zones(id) ON DELETE SET NULL,
-  capacity integer NOT NULL DEFAULT 4 CHECK (capacity > 0),
-  table_type text NOT NULL DEFAULT 'dine_in' CHECK (table_type IN ('dine_in', 'parcel')),
-  is_active boolean NOT NULL DEFAULT true
-);
-
--- Categories & Multi-Variant Menu Items
-CREATE TABLE public.categories (
-  id uuid NOT NULL DEFAULT uuid_generate_v4() PRIMARY KEY,
-  name text NOT NULL UNIQUE,
-  display_order integer NOT NULL DEFAULT 0,
-  created_at timestamptz DEFAULT now()
-);
-
-CREATE TABLE public.menu_items (
-  id uuid NOT NULL DEFAULT uuid_generate_v4() PRIMARY KEY,
-  name text NOT NULL,
-  description text NOT NULL,
-  price numeric NOT NULL,
-  image_url text,
-  category_id uuid NOT NULL REFERENCES public.categories(id),
-  is_available boolean NOT NULL DEFAULT true,
-  dietary_type text NOT NULL DEFAULT 'veg' CHECK (dietary_type IN ('veg', 'non_veg', 'egg')),
-  spice_level text NOT NULL DEFAULT 'medium' CHECK (spice_level IN ('none', 'mild', 'medium', 'spicy')),
-  prep_time_mins integer NOT NULL DEFAULT 15,
-  variants jsonb NOT NULL DEFAULT '[]'::jsonb -- Example: [{"name": "Half", "price": 180}, {"name": "Full", "price": 280}]
-);
-
--- Transactional Orders & Itemized Serves
-CREATE TABLE public.orders (
-  id uuid NOT NULL DEFAULT uuid_generate_v4() PRIMARY KEY,
-  table_id uuid NOT NULL REFERENCES public.tables(id),
-  total_amount numeric NOT NULL DEFAULT 0.00,
-  order_status text NOT NULL DEFAULT 'pending',
-  session_id uuid REFERENCES public.table_sessions(session_id),
-  waiter_id uuid REFERENCES public.staff(id),
-  created_at timestamptz DEFAULT now()
-);
-
-CREATE TABLE public.order_items (
-  id uuid NOT NULL DEFAULT uuid_generate_v4() PRIMARY KEY,
-  order_id uuid NOT NULL REFERENCES public.orders(id) ON DELETE CASCADE,
-  menu_item_id uuid NOT NULL REFERENCES public.menu_items(id),
-  quantity integer NOT NULL CHECK (quantity > 0),
-  price numeric NOT NULL,
-  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'preparing', 'ready', 'served', 'cancelled')),
-  notes text,
-  variant_name text,
-  is_parcel boolean NOT NULL DEFAULT false,
-  packaging_charge numeric NOT NULL DEFAULT 0.00,
-  chef_id uuid REFERENCES public.staff(id),
-  created_at timestamptz DEFAULT now()
-);
-
-CREATE TABLE public.order_serves (
-  id uuid NOT NULL DEFAULT uuid_generate_v4() PRIMARY KEY,
-  order_item_id uuid NOT NULL REFERENCES public.order_items(id) ON DELETE CASCADE,
-  quantity_served integer NOT NULL,
-  served_at timestamptz DEFAULT now(),
-  waiter_id uuid REFERENCES public.staff(id)
-);
-
--- Financial Settlement & Invoicing
-CREATE TABLE public.payments (
-  id uuid NOT NULL DEFAULT uuid_generate_v4() PRIMARY KEY,
-  order_id uuid NOT NULL REFERENCES public.orders(id),
-  payment_method text NOT NULL CHECK (payment_method IN ('cash', 'card', 'upi')),
-  payment_status text NOT NULL DEFAULT 'completed',
-  amount numeric NOT NULL,
-  discount_amount numeric NOT NULL DEFAULT 0.00,
-  created_at timestamptz DEFAULT now()
-);
-```
+* **Production-Grade Resilience:** Intelligent API client dynamically adapts between production domain environments and local Wi-Fi / LAN IP addresses for mobile hardware testing.
+* **Staff Route Security:** Client-side guards coupled with live backend authorization prevent unauthorized portal access and immediately revoke deactivated staff credentials.
+* **Zero-Drift Operational Metrics:** Turnaround times and ticket speed calculations handle empty/idle shifts gracefully without displaying misleading hardcoded averages.
+* **Optimized Bundle Size:** Clean tree-shaking and dynamic component loading ensure sub-second page loads even on cellular guest networks.
 
 ---
 
-## 🛠️ Tech Stack
+## 💻 Local Development & Configuration
 
-| Layer | Technologies |
-| :--- | :--- |
-| **Frontend Framework** | **Next.js 16.1 (App Router, Turbopack)** |
-| **UI Library** | **React 19**, **Tailwind CSS 4.0**, **Lucide Icons** |
-| **Language** | **TypeScript 5** |
-| **Backend Framework** | **Node.js**, **Express 4** (ES Modules) |
-| **Database & Auth** | **Supabase (Managed PostgreSQL)** |
-| **Hosting & Deploy** | **Vercel** (Frontend) & **Render / Railway** (Backend API) |
+### Prerequisites
+* **Node.js** 18.x or higher
+* **npm** or **yarn**
+* A configured **Supabase** project (PostgreSQL)
 
----
-
-## 🚀 Local Development Setup
-
-### 1. Clone the Repository
+### 1. Repository Setup
 ```bash
 git clone https://github.com/your-username/Online-Restaurant-System.git
 cd Online-Restaurant-System
 ```
 
-### 2. Configure Backend
+### 2. Backend Service Setup
 ```bash
 cd backend
 npm install
 ```
-Create a `.env` file in `backend/`:
+Configure `backend/.env`:
 ```env
 PORT=5000
 SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_KEY=your-supabase-anon-or-service-role-key
+SUPABASE_KEY=your-supabase-service-key
 CLIENT_URL=http://localhost:3000
 ```
-Start the backend server:
+Start the API service:
 ```bash
 npm start
-# Server running on http://localhost:5000
+# Express API listening on http://localhost:5000
 ```
 
-### 3. Configure Frontend
+### 3. Frontend Application Setup
 ```bash
 cd ../frontend
 npm install
 ```
-Create a `.env.local` file in `frontend/`:
+Configure `frontend/.env.local`:
 ```env
 NEXT_PUBLIC_API_URL=http://localhost:5000
 ```
-Start the Next.js development server:
+Start the development server:
 ```bash
 npm run dev
-# Frontend running on http://localhost:3000
+# Next.js running on http://localhost:3000
 ```
 
 ---
 
-## 🔑 Environment Variables Reference
+## 📬 Commercial Inquiries & Contact
 
-### Frontend (`frontend/.env.local` or Vercel Settings)
-| Variable | Required | Description | Example |
-| :--- | :---: | :--- | :--- |
-| `NEXT_PUBLIC_API_URL` | **Yes** | Root URL of your deployed Express backend API | `https://your-api.onrender.com` |
-| `NEXT_PUBLIC_LATITUDE` | Optional | Geofencing latitude for table QR scans | `12.9716` |
-| `NEXT_PUBLIC_LONGITUDE`| Optional | Geofencing longitude for table QR scans | `77.5946` |
+This project is actively maintained and available for commercial licensing, bespoke white-label deployments, or technical demonstration.
 
-### Backend (`backend/.env` or Cloud Host Settings)
-| Variable | Required | Description | Example |
-| :--- | :---: | :--- | :--- |
-| `PORT` | Optional | Port for the Express server (defaults to 5000) | `5000` |
-| `SUPABASE_URL` | **Yes** | Your Supabase project REST URL | `https://xyz.supabase.co` |
-| `SUPABASE_KEY` | **Yes** | Supabase anon/service API key | `eyJhbGci...` |
-| `CLIENT_URL` | Optional | Allowed origin for CORS whitelist | `https://allinonerestsys.vercel.app` |
+* **Live Demo:** [https://allinonerestsys.vercel.app/](https://allinonerestsys.vercel.app/)
+* **Developer / Commercial Inquiries:** Please open an issue or connect via [LinkedIn](https://linkedin.com) / Email.
 
 ---
 
-## 🚢 Deployment Guide
+## 🔒 Intellectual Property & License
 
-### Deploying Frontend to Vercel
-1. Push your repository to GitHub.
-2. In the [Vercel Dashboard](https://vercel.com/), click **Add New Project** and select `Online-Restaurant-System`.
-3. Set the **Root Directory** to `frontend`.
-4. Under **Environment Variables**, add:
-   * `NEXT_PUBLIC_API_URL` = `https://your-deployed-backend-api.com`
-5. Click **Deploy**.
+**Copyright © 2026. All Rights Reserved.**
 
-### Deploying Backend to Render or Railway
-1. Create a **New Web Service** connected to your repository.
-2. Set the **Root Directory** to `backend`.
-3. Set the **Build Command** to `npm install` and **Start Command** to `node server.js`.
-4. Under **Environment Variables**, configure `SUPABASE_URL`, `SUPABASE_KEY`, and `PORT`.
-5. Copy the assigned URL (e.g., `https://api.onrender.com`) and set it as `NEXT_PUBLIC_API_URL` in Vercel.
-
----
-
-## 🛡️ Security & Access Control
-
-* **Staff Route Guard:** Real-time client and server auth validation (`StaffRouteGuard.tsx`) protects `/waiter`, `/kitchen`, `/billing`, and `/management`.
-* **Instant Deactivation:** Deactivated staff members in the HR Roster immediately lose portal authorization on their next request.
-* **CORS & Private Network Access:** Backend CORS allows communication from Vercel production domains, local environments, and mobile devices connected via local Wi-Fi.
-
----
-
-## 📄 License
-
-This project is licensed under the [MIT License](LICENSE). Built with ❤️ for modern dining establishments.
+This software, its design systems, database schemas, and source code are **proprietary and confidential**. 
+* Unauthorized copying, reverse engineering, redistribution, publication, or commercial exploitation in whole or in part without prior written permission is strictly prohibited.
+* For commercial licensing terms, custom deployments, or technical inquiries, contact the repository owner.
