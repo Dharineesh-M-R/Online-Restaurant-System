@@ -3,37 +3,24 @@ import supabase from "../supabase.js";
 
 const router = express.Router();
 
-router.get("/categories", async(req,res)=> {
-  try{
-    const{data: categories, error} = await supabase
-    .from("categories")
-    .select("*");
+router.get("/categories", async (req, res) => {
+  try {
+    const { data: categories, error } = await supabase
+      .from("categories")
+      .select("*")
+      .order("display_order", { ascending: true })
+      .order("name", { ascending: true });
 
-    if(error){
-      return res.status(500).json({error: error.message});
+    if (error) {
+      return res.status(500).json({ error: error.message });
     }
 
-    const categoryOrder = [
-      "Veg Starters",
-      "Non Veg Starters",
-      "Breads",
-      "Rices/Noodles",
-      "Biryanies",
-      "Veg Gravies",
-      "Non Veg Gravies",
-      "Soups",
-      "Desserts",
-    ];
-
-    const sortedCategories = categoryOrder
-    .map((name) => categories.find((c)=> c.name === name))
-    .filter(Boolean);
-
-    res.json({categories: sortedCategories,});
-  }catch (err){
-    res.status(500).json({error: "Server error"})
+    res.json({ categories: categories || [] });
+  } catch (err) {
+    res.status(500).json({ error: "Server error" });
   }
 });
+
 router.get("/items", async (req, res) => {
   try {
     const { data, error } = await supabase
@@ -45,28 +32,40 @@ router.get("/items", async (req, res) => {
         price,
         image_url,
         is_available,
+        dietary_type,
+        spice_level,
+        prep_time_mins,
+        variants,
         categories (
+          id,
           name
         )
       `)
-      .eq("is_available", true);
+      .order("name", { ascending: true });
 
     if (error) {
       return res.status(500).json({ error: error.message });
     }
 
-    // Format data for frontend
+    // Format data for frontend with availability status, dietary info & variants
     const menuItems = data.map((item) => ({
       id: item.id,
       name: item.name,
       description: item.description,
-      price: item.price,
+      price: Number(item.price),
       image: item.image_url,
-      category: item.categories.name,
+      image_url: item.image_url,
+      category: item.categories?.name || "Uncategorized",
+      categoryId: item.categories?.id,
+      isAvailable: item.is_available !== false,
+      dietaryType: item.dietary_type || "veg",
+      isVeg: item.dietary_type === "veg",
+      spiceLevel: item.spice_level || "medium",
+      prepTimeMins: item.prep_time_mins || 15,
+      variants: Array.isArray(item.variants) ? item.variants : [],
     }));
 
     res.json({ menuItems });
-
   } catch (err) {
     res.status(500).json({ error: "Server error" });
   }

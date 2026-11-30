@@ -3,11 +3,13 @@ import supabase from "../supabase.js";
 
 const router = express.Router();
 
-// 1. Get All Tables and their Current Status
+// 1. Get All Tables and their Current Status (including Assigned Waiter and Chef details)
 router.get("/tables", async (req, res) => {
   try {
-    // 🔥 UPDATE: Added menu_items (name) to the query
-    const { data: tables, error } = await supabase
+    let tables = null;
+
+    // Enriched query with waiter and chef relationships
+    const { data: enrichedTables, error: enrichedError } = await supabase
       .from("tables")
       .select(`
         id,
@@ -16,13 +18,25 @@ router.get("/tables", async (req, res) => {
         table_sessions (
           session_id,
           status,
+          tab_name,
+          created_at,
+          assigned_waiter_id,
+          staff:assigned_waiter_id ( id, name, employee_id ),
           orders (
             id,
+            waiter_id,
+            staff:waiter_id ( id, name, employee_id ),
             order_serves (
               order_items (
                 price,
                 quantity,
-                menu_items ( name )
+                status,
+                notes,
+                is_parcel,
+                packaging_charge,
+                variant_name,
+                menu_items ( name ),
+                staff:chef_id ( id, name, employee_id )
               )
             )
           )
@@ -30,72 +44,156 @@ router.get("/tables", async (req, res) => {
       `)
       .order('table_number', { ascending: true });
 
-    if (error) throw error;
+    if (enrichedError) {
+      // Fallback query if columns do not exist yet
+      const { data: fallbackTables, error: fallbackError } = await supabase
+        .from("tables")
+        .select(`
+          id,
+          table_number,
+          status,
+          table_sessions (
+            session_id,
+            status,
+            tab_name,
+            created_at,
+            orders (
+              id,
+              order_serves (
+                order_items (
+                  price,
+                  quantity,
+                  status,
+                  notes,
+                  is_parcel,
+                  packaging_charge,
+                  variant_name,
+                  menu_items ( name )
+                )
+              )
+            )
+          )
+        `)
+        .order('table_number', { ascending: true });
 
-    const formattedTables = tables.map(t => {
-      const activeSession = t.table_sessions?.find(s => s.status !== 'completed' && s.status !== 'cancelled');
-      
-      let dynamicTotal = 0;
-      let orderId = null;
-      let rawItems = [];
+      if (fallbackError) throw fallbackError;
+      tables = fallbackTables;
+    } else {
+      tables = enrichedTables;
+    }
 
-      // Calculate total and extract items
-      if (activeSession && activeSession.orders && activeSession.orders.length > 0) {
-        const currentOrder = activeSession.orders[0];
-        orderId = currentOrder.id;
-        
-        currentOrder.order_serves?.forEach(serve => {
-          serve.order_items?.forEach(item => {
-            const itemTotal = Number(item.price) * Number(item.quantity);
-            dynamicTotal += itemTotal;
+    const formattedTables = [];
+
+    (tables || []).forEach(t => {
+      const activeSessions = (t.table_sessions || []).filter(
+        s => s.status !== 'completed' && s.status !== 'cancelled'
+      );
+
+      if (activeSessions.length === 0) {
+        formattedTables.push({
+          id: t.id,
+          tableNumber: t.table_number,
+          tabName: "Main",
+          status: "Available",
+          paymentMethod: null,
+          sessionId: null,
+          orderId: null,
+          itemTotal: 0,
+          waiterName: null,
+          chefs: [],
+          items: []
+        });
+      } else {
+        // One billing card per active party session
+        activeSessions.forEach(activeSession => {
+          let dynamicTotal = 0;
+          let orderId = null;
+          let rawItems = [];
+          let chefSet = new Set();
+
+          const assignedWaiter = activeSession?.staff?.name || 
+            (activeSession?.orders?.[0]?.staff?.name) || 
+            null;
+
+          if (activeSession.orders && activeSession.orders.length > 0) {
+            const currentOrder = activeSession.orders[0];
+            orderId = currentOrder.id;
             
-            if (item.menu_items) {
-               rawItems.push({
-                 name: item.menu_items.name,
-                 quantity: item.quantity,
-                 price: itemTotal // Store the total price for this specific row
-               });
+            currentOrder.order_serves?.forEach(serve => {
+              serve.order_items?.forEach(item => {
+                const isOOS = item.status === 'out_of_stock' || (item.notes && item.notes.includes('[OUT OF STOCK'));
+                
+                if (!isOOS) {
+                  const itemTotal = Number(item.price) * Number(item.quantity);
+                  dynamicTotal += itemTotal;
+                  
+                  if (item.staff?.name) {
+                    chefSet.add(item.staff.name);
+                  }
+
+                  if (item.menu_items) {
+                     rawItems.push({
+                       name: item.menu_items.name,
+                       variant_name: item.variant_name || null,
+                       variantName: item.variant_name || null,
+                       quantity: item.quantity,
+                       price: itemTotal,
+                       is_parcel: Boolean(item.is_parcel),
+                       packaging_charge: Number(item.packaging_charge) || 0,
+                       chefName: item.staff?.name || null
+                     });
+                  }
+                }
+              });
+            });
+          }
+
+          const consolidatedItems = Object.values(rawItems.reduce((acc, curr) => {
+            const itemKey = `${curr.name}_${curr.variant_name || 'base'}_${curr.is_parcel ? 'parcel' : 'dinein'}`;
+            if (acc[itemKey]) {
+                acc[itemKey].quantity += curr.quantity;
+                acc[itemKey].price += curr.price;
+                if (curr.chefName && !acc[itemKey].chefs?.includes(curr.chefName)) {
+                  acc[itemKey].chefs = [...(acc[itemKey].chefs || []), curr.chefName];
+                }
+            } else {
+                acc[itemKey] = { 
+                  ...curr,
+                  chefs: curr.chefName ? [curr.chefName] : [] 
+                };
             }
+            return acc;
+          }, {}));
+
+          const isBilled = activeSession.status.startsWith("billed");
+          let paymentMethod = null;
+          if (isBilled && activeSession.status.includes("_")) {
+            paymentMethod = activeSession.status.split("_")[1];
+          }
+
+          const sessionCreatedAt = activeSession.created_at ||
+            (activeSession.session_id?.startsWith("sess_")
+              ? new Date(parseInt(activeSession.session_id.split("_")[1], 10)).toISOString()
+              : null);
+
+          formattedTables.push({
+            id: activeSession.session_id, // unique per sub-tab session
+            tableId: t.id,
+            tableNumber: t.table_number,
+            tabName: activeSession.tab_name || "Main",
+            isSubTab: Boolean(activeSession.tab_name && activeSession.tab_name !== "Main"),
+            status: isBilled ? "Billed" : "Occupied",
+            paymentMethod: paymentMethod,
+            sessionId: activeSession.session_id,
+            sessionCreatedAt: sessionCreatedAt,
+            orderId: orderId,
+            itemTotal: dynamicTotal,
+            waiterName: assignedWaiter,
+            chefs: Array.from(chefSet),
+            items: consolidatedItems
           });
         });
       }
-
-      // 🔥 NEW: Consolidate duplicate items for a cleaner bill
-      // (e.g., if they ordered "Water" twice in two different serves, combine them)
-      const consolidatedItems = Object.values(rawItems.reduce((acc, curr) => {
-        if (acc[curr.name]) {
-            acc[curr.name].quantity += curr.quantity;
-            acc[curr.name].price += curr.price;
-        } else {
-            acc[curr.name] = { ...curr };
-        }
-        return acc;
-      }, {}));
-
-      // Determine Table Status
-      let displayStatus = "Available";
-      let paymentMethod = null;
-
-      if (activeSession) {
-        displayStatus = "Occupied";
-        if (activeSession.status.startsWith("billed")) {
-          displayStatus = "Billed";
-          if (activeSession.status.includes("_")) {
-            paymentMethod = activeSession.status.split("_")[1];
-          }
-        }
-      }
-
-      return {
-        id: t.id,
-        tableNumber: t.table_number,
-        status: displayStatus,
-        paymentMethod: paymentMethod,
-        sessionId: activeSession?.session_id || null,
-        orderId: orderId,
-        itemTotal: dynamicTotal,
-        items: consolidatedItems // 👈 Send the formatted receipt items to the frontend
-      };
     });
 
     res.json({ tables: formattedTables });
@@ -104,15 +202,27 @@ router.get("/tables", async (req, res) => {
     res.status(500).json({ error: "Failed to fetch tables" });
   }
 });
+
 // 2. Process Checkout & Free the Table
 router.post("/checkout", async (req, res) => {
-  const { orderId, sessionId, tableNumber, paymentMethod, finalAmount } = req.body;
+  const { orderId, sessionId, tableNumber, paymentMethod, finalAmount, originalAmount, discountAmount } = req.body;
 
   try {
-    // A. Update Order to Completed
+    // A. Update Order to Completed (save final amount, original price, and offer discount)
+    const orderUpdatePayload = {
+      order_status: "completed",
+      total_amount: Number(finalAmount),
+    };
+    if (originalAmount !== undefined && originalAmount !== null) {
+      orderUpdatePayload.original_amount = Number(originalAmount);
+    }
+    if (discountAmount !== undefined && discountAmount !== null) {
+      orderUpdatePayload.discount_amount = Number(discountAmount);
+    }
+
     await supabase
       .from("orders")
-      .update({ order_status: "completed" })
+      .update(orderUpdatePayload)
       .eq("id", orderId);
 
     // B. Save Payment Record
@@ -130,6 +240,24 @@ router.post("/checkout", async (req, res) => {
       .from("table_sessions")
       .update({ status: "completed" })
       .eq("session_id", sessionId);
+
+    // D. Free the physical table if no other active sessions/sub-tabs remain for this table
+    if (tableNumber) {
+      const { data: remainingSessions } = await supabase
+        .from("table_sessions")
+        .select("session_id")
+        .eq("table_number", Number(tableNumber))
+        .neq("session_id", sessionId)
+        .neq("status", "completed")
+        .neq("status", "cancelled");
+
+      if (!remainingSessions || remainingSessions.length === 0) {
+        await supabase
+          .from("tables")
+          .update({ status: "available" })
+          .eq("table_number", Number(tableNumber));
+      }
+    }
 
     res.json({ success: true, message: "Payment successful. Table is now available." });
   } catch (err) {
