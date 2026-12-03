@@ -12,13 +12,16 @@ import {
 } from "react";
 import { useSearchParams, usePathname } from "next/navigation";
 import { AlertTriangle, X } from "lucide-react";
-import { Dish, CartItem, PlacedServe, CartContextType } from "../types/cart";
+import { Dish, CartItem, PlacedServe, CartContextType, SessionConflict } from "../types/cart";
 import {
   getDistanceFromLatLonInM,
   RESTAURANT_LAT,
   RESTAURANT_LNG,
   MAX_DISTANCE_METERS,
+  getApiUrl,
+  getOrCreateDeviceId,
 } from "../lib/utils";
+import { PollGuard } from "../lib/pollGuard";
 import RouteGuard from "../components/RouteGuard";
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
@@ -29,7 +32,7 @@ function CartProviderInner({ children }: { children: ReactNode }) {
   const urlTable = searchParams.get("table");
   const urlSession = searchParams.get("session");
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+  const apiUrl = getApiUrl();
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [placedServes, setPlacedServes] = useState<PlacedServe[]>([]);
@@ -38,14 +41,18 @@ function CartProviderInner({ children }: { children: ReactNode }) {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [tableNumber, setTableNumber] = useState<string | null>(null);
   const [tabName, setTabName] = useState<string>("Main");
+  const [customerPhone, setCustomerPhone] = useState<string | null>(null);
   const [sessionStatus, setSessionStatus] = useState<string | null>(null);
+  const [sessionConflict, setSessionConflict] = useState<SessionConflict | null>(null);
+  const [isSwitchingTable, setIsSwitchingTable] = useState(false);
   const [outOfStockAlerts, setOutOfStockAlerts] = useState<string[]>([]);
   const dismissedAlertsRef = useRef<Set<string>>(new Set());
 
   const [isLocationValid, setIsLocationValid] = useState<boolean | null>(null);
   const [locationMessage, setLocationMessage] = useState<string>("");
 
-  const isUpdatingCart = useRef(false);
+  const syncGuardRef = useRef(new PollGuard());
+  const cartRef = useRef<CartItem[]>([]);
 
   const isCustomerRoute = pathname?.startsWith("/customer") || false;
   const isParcelLandingPage = pathname === "/customer/parcel";
@@ -96,7 +103,14 @@ function CartProviderInner({ children }: { children: ReactNode }) {
 
   // --- 1. INITIALIZE SESSION ---
   useEffect(() => {
-    let activeTable = urlTable || localStorage.getItem("restaurant_table");
+    if (isParcelLandingPage) {
+      setSessionConflict(null);
+      setIsLoaded(true);
+      return;
+    }
+
+    const storedTable = localStorage.getItem("restaurant_table");
+    const activeTable = urlTable || storedTable;
 
     if (
       !activeTable ||
@@ -105,17 +119,18 @@ function CartProviderInner({ children }: { children: ReactNode }) {
       activeTable === "undefined"
     ) {
       setTableNumber(null);
+      setSessionConflict(null);
       setIsLoaded(true);
       localStorage.removeItem("restaurant_table");
       return;
     }
 
     setTableNumber(activeTable);
-    localStorage.setItem("restaurant_table", activeTable);
+    setSessionConflict(null);
 
     const initializeSession = async () => {
+      const deviceId = getOrCreateDeviceId();
       const storedSessionId = localStorage.getItem("restaurant_sessionId");
-      const storedTable = localStorage.getItem("restaurant_table");
 
       if (urlSession) {
         // If diner scanned a dynamic sub-tab QR code for a shared party
@@ -126,6 +141,7 @@ function CartProviderInner({ children }: { children: ReactNode }) {
         try {
           const verifyRes = await fetch(
             `${apiUrl}/sessions/${storedSessionId}/sync`,
+            { headers: { "x-device-id": deviceId } },
           );
           if (verifyRes.status === 404) {
             console.log(
@@ -142,7 +158,29 @@ function CartProviderInner({ children }: { children: ReactNode }) {
 
       try {
         const sessionQuery = urlSession ? `&session=${urlSession}` : "";
-        const res = await fetch(`${apiUrl}/sessions?table=${activeTable}${sessionQuery}`);
+        const res = await fetch(`${apiUrl}/sessions?table=${activeTable}${sessionQuery}`, {
+          headers: { "x-device-id": deviceId },
+        });
+
+        if (res.status === 409) {
+          const conflictData = await res.json();
+          setSessionConflict({
+            conflict: true,
+            activeTableNumber: Number(conflictData.activeTableNumber),
+            activeSessionId: conflictData.activeSessionId,
+            hasPlacedOrders: Boolean(conflictData.hasPlacedOrders),
+            requestedTableNumber: Number(activeTable),
+          });
+          setSessionId(null);
+          if (conflictData.activeTableNumber) {
+            localStorage.setItem("restaurant_table", String(conflictData.activeTableNumber));
+          }
+          if (conflictData.activeSessionId) {
+            localStorage.setItem("restaurant_sessionId", conflictData.activeSessionId);
+          }
+          return;
+        }
+
         if (!res.ok) {
           const errorData = await res.json();
           throw new Error(
@@ -151,8 +189,13 @@ function CartProviderInner({ children }: { children: ReactNode }) {
         }
         const data = await res.json();
 
+        setSessionConflict(null);
         setSessionId(data.sessionId);
         if (data.tabName) setTabName(data.tabName);
+        if (data.customerPhone !== undefined || data.customer_phone !== undefined) {
+          setCustomerPhone(data.customerPhone ?? data.customer_phone ?? null);
+        }
+        localStorage.setItem("restaurant_table", activeTable);
         localStorage.setItem("restaurant_sessionId", data.sessionId);
       } catch (err) {
         console.error("Session Initialization Error:", err);
@@ -162,19 +205,25 @@ function CartProviderInner({ children }: { children: ReactNode }) {
     };
 
     initializeSession();
-  }, [urlTable, urlSession, apiUrl]);
+  }, [urlTable, urlSession, apiUrl, isParcelLandingPage]);
 
   // --- 2. GLOBAL POLLING ---
   useEffect(() => {
     if (!sessionId) return;
 
-    const syncTableData = async () => {
-      if (isUpdatingCart.current) return;
+    const syncTableData = async (force = false) => {
+      const token = syncGuardRef.current.beginPoll(force);
+      if (token === null) return;
 
       try {
-        const res = await fetch(`${apiUrl}/sessions/${sessionId}/sync`);
+        const deviceId = getOrCreateDeviceId();
+        const res = await fetch(`${apiUrl}/sessions/${sessionId}/sync`, {
+          headers: { "x-device-id": deviceId },
+          cache: "no-store",
+        });
 
         if (res.status === 404) {
+          if (!syncGuardRef.current.shouldApply(token, force)) return;
           console.log("Session closed by restaurant. Auto-kicking to home...");
           clearCart();
           window.location.replace("/");
@@ -183,11 +232,14 @@ function CartProviderInner({ children }: { children: ReactNode }) {
 
         if (res.ok) {
           const data = await res.json();
+          if (!syncGuardRef.current.shouldApply(token, force)) return;
+
           if (data.cart) {
             setCart((prev) => {
               if (JSON.stringify(prev) === JSON.stringify(data.cart)) {
                 return prev;
               }
+              cartRef.current = data.cart;
               return data.cart;
             });
           }
@@ -204,6 +256,9 @@ function CartProviderInner({ children }: { children: ReactNode }) {
             setSessionStatus(data.sessionStatus);
           }
           if (data.tabName) setTabName(data.tabName);
+          if (data.customerPhone !== undefined || data.customer_phone !== undefined) {
+            setCustomerPhone(data.customerPhone ?? data.customer_phone ?? null);
+          }
 
           const detectedOutOfStock: string[] = [];
           (data.serves || []).forEach((serve: PlacedServe) => {
@@ -224,29 +279,44 @@ function CartProviderInner({ children }: { children: ReactNode }) {
       }
     };
 
-    syncTableData();
-    const interval = setInterval(syncTableData, 3000);
+    syncTableData(true);
+    const interval = setInterval(() => syncTableData(false), 3000);
 
-    return () => clearInterval(interval);
+    return () => {
+      syncGuardRef.current.invalidate();
+      clearInterval(interval);
+    };
   }, [sessionId, apiUrl]);
 
   // --- 3. HELPER: PUSH CART UPDATES TO SERVER ---
   const updateSharedCart = async (newCart: CartItem[]) => {
+    const previousCart = cartRef.current;
+    cartRef.current = newCart;
     setCart(newCart);
     if (!sessionId) return;
-    isUpdatingCart.current = true;
+
+    syncGuardRef.current.beginMutation();
     try {
-      await fetch(`${apiUrl}/sessions/${sessionId}/cart`, {
+      const res = await fetch(`${apiUrl}/sessions/${sessionId}/cart`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-device-id": getOrCreateDeviceId(),
+        },
         body: JSON.stringify({ cart: newCart }),
       });
+      if (!res.ok) {
+        throw new Error("Failed to sync cart update");
+      }
     } catch (error) {
       console.error("Failed to update shared cart", error);
+      // Roll back only if our optimistic cart is still the latest state
+      if (cartRef.current === newCart) {
+        cartRef.current = previousCart;
+        setCart(previousCart);
+      }
     } finally {
-      setTimeout(() => {
-        isUpdatingCart.current = false;
-      }, 500);
+      syncGuardRef.current.endMutation(500);
     }
   };
 
@@ -268,18 +338,19 @@ function CartProviderInner({ children }: { children: ReactNode }) {
       alert(`Sorry, "${dish.name}" is currently out of stock.`);
       return;
     }
+    const currentCart = cartRef.current;
     const forceParcel = isParcel || Number(tableNumber) > 100;
     const finalPrice = variantPrice !== undefined ? Number(variantPrice) : Number(dish.price);
 
     let newCart;
-    const existingIndex = cart.findIndex(
+    const existingIndex = currentCart.findIndex(
       (item) =>
         item.id === dish.id &&
         (item.variant_name || "") === (variantName || "") &&
         Boolean(item.is_parcel) === Boolean(forceParcel)
     );
     if (existingIndex > -1) {
-      newCart = cart.map((item, idx) =>
+      newCart = currentCart.map((item, idx) =>
         idx === existingIndex
           ? {
               ...item,
@@ -290,7 +361,7 @@ function CartProviderInner({ children }: { children: ReactNode }) {
       );
     } else {
       newCart = [
-        ...cart,
+        ...currentCart,
         {
           ...dish,
           price: finalPrice,
@@ -308,7 +379,7 @@ function CartProviderInner({ children }: { children: ReactNode }) {
   };
 
   const updateQuantity = (id: number, delta: number, isParcel?: boolean, variantName?: string) => {
-    const newCart = cart
+    const newCart = cartRef.current
       .map((item) => {
         const matches =
           item.id === id &&
@@ -323,7 +394,7 @@ function CartProviderInner({ children }: { children: ReactNode }) {
   };
 
   const updateNotes = (id: number, text: string, isParcel?: boolean, variantName?: string) => {
-    const newCart = cart.map((item) => {
+    const newCart = cartRef.current.map((item) => {
       const matches =
         item.id === id &&
         (isParcel === undefined || Boolean(item.is_parcel) === Boolean(isParcel)) &&
@@ -334,8 +405,9 @@ function CartProviderInner({ children }: { children: ReactNode }) {
   };
 
   const toggleItemParcel = (id: number, currentIsParcel: boolean = false, variantName?: string) => {
+    const currentCart = cartRef.current;
     const targetIsParcel = !currentIsParcel;
-    const itemToToggle = cart.find(
+    const itemToToggle = currentCart.find(
       (i) =>
         i.id === id &&
         Boolean(i.is_parcel) === Boolean(currentIsParcel) &&
@@ -343,7 +415,7 @@ function CartProviderInner({ children }: { children: ReactNode }) {
     );
     if (!itemToToggle) return;
 
-    const existingTarget = cart.find(
+    const existingTarget = currentCart.find(
       (i) =>
         i.id === id &&
         Boolean(i.is_parcel) === Boolean(targetIsParcel) &&
@@ -352,7 +424,7 @@ function CartProviderInner({ children }: { children: ReactNode }) {
 
     let newCart;
     if (existingTarget) {
-      newCart = cart
+      newCart = currentCart
         .map((item) => {
           if (
             item.id === id &&
@@ -372,7 +444,7 @@ function CartProviderInner({ children }: { children: ReactNode }) {
             )
         );
     } else {
-      newCart = cart.map((item) => {
+      newCart = currentCart.map((item) => {
         if (
           item.id === id &&
           Boolean(item.is_parcel) === Boolean(currentIsParcel) &&
@@ -388,7 +460,7 @@ function CartProviderInner({ children }: { children: ReactNode }) {
 
   const setAllParcel = (isParcel: boolean) => {
     const merged: Record<string, CartItem> = {};
-    cart.forEach((item) => {
+    cartRef.current.forEach((item) => {
       const key = `${item.id}_${item.variant_name || ""}`;
       if (merged[key]) {
         merged[key].quantity += item.quantity;
@@ -409,8 +481,9 @@ function CartProviderInner({ children }: { children: ReactNode }) {
     updateSharedCart([]);
   };
 
-  const placeCurrentOrder = async () => {
-    if (cart.length === 0 || !sessionId) return;
+  const placeCurrentOrder = async (phoneArg?: string) => {
+    const currentCart = cartRef.current;
+    if (currentCart.length === 0 || !sessionId) return;
 
     const isParcel = Number(tableNumber) > 100;
     if (isParcel && placedServes.length > 0) {
@@ -420,7 +493,7 @@ function CartProviderInner({ children }: { children: ReactNode }) {
       return;
     }
 
-    const serveTotal = cart.reduce(
+    const serveTotal = currentCart.reduce(
       (acc, item) =>
         acc +
         (Number(item.price) + (Number(item.packaging_charge) || 0)) *
@@ -428,10 +501,20 @@ function CartProviderInner({ children }: { children: ReactNode }) {
       0,
     );
     const newServeNum = serveCount + 1;
-    const itemsWithStatus = cart.map((item) => ({
+    const itemsWithStatus = currentCart.map((item) => ({
       ...item,
       status: "waiting_confirmation",
     }));
+
+    const trimmedPhone = typeof phoneArg === "string" ? phoneArg.trim() : "";
+    const resolvedPhone = trimmedPhone.length > 0 ? trimmedPhone : customerPhone;
+    const previousServes = placedServes;
+    const previousServeCount = serveCount;
+    const previousPhone = customerPhone;
+
+    if (trimmedPhone.length > 0) {
+      setCustomerPhone(trimmedPhone);
+    }
 
     const newServe: PlacedServe = {
       serveNumber: newServeNum,
@@ -440,27 +523,53 @@ function CartProviderInner({ children }: { children: ReactNode }) {
       sessionId: sessionId,
     };
 
+    syncGuardRef.current.beginMutation();
     try {
       setPlacedServes((prev) => [...prev, newServe]);
       setServeCount(newServeNum);
+      cartRef.current = [];
       setCart([]);
 
-      await fetch(`${apiUrl}/sessions/${sessionId}/orders`, {
+      const res = await fetch(`${apiUrl}/sessions/${sessionId}/orders`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(newServe),
+        headers: {
+          "Content-Type": "application/json",
+          "x-device-id": getOrCreateDeviceId(),
+        },
+        body: JSON.stringify({
+          ...newServe,
+          ...(resolvedPhone ? { customer_phone: resolvedPhone } : {}),
+        }),
       });
+      if (!res.ok) {
+        throw new Error("Order placement failed");
+      }
     } catch (err) {
       console.error("Order Placement Error:", err);
+      cartRef.current = currentCart;
+      setCart(currentCart);
+      setPlacedServes(previousServes);
+      setServeCount(previousServeCount);
+      setCustomerPhone(previousPhone);
+    } finally {
+      syncGuardRef.current.endMutation(600);
     }
   };
 
+  const markSessionBilled = (method: string) => {
+    syncGuardRef.current.invalidate();
+    setSessionStatus(`billed_${method}`);
+  };
+
   const clearCart = () => {
+    syncGuardRef.current.invalidate();
+    cartRef.current = [];
     setCart([]);
     setPlacedServes([]);
     setServeCount(0);
     setSessionId(null);
     setTableNumber(null);
+    setCustomerPhone(null);
     localStorage.removeItem("restaurant_table");
     localStorage.removeItem("restaurant_sessionId");
   };
@@ -468,11 +577,79 @@ function CartProviderInner({ children }: { children: ReactNode }) {
   const cancelSession = async () => {
     if (!sessionId) return;
     try {
-      await fetch(`${apiUrl}/sessions/${sessionId}/cancel`, { method: "POST" });
+      await fetch(`${apiUrl}/sessions/${sessionId}/cancel`, {
+        method: "POST",
+        headers: { "x-device-id": getOrCreateDeviceId() },
+      });
       clearCart();
     } catch (error) {
       console.error("Failed to cancel session", error);
     }
+  };
+
+  const switchTable = async () => {
+    if (!sessionConflict || isSwitchingTable) return;
+    setIsSwitchingTable(true);
+    try {
+      const deviceId = getOrCreateDeviceId();
+      const res = await fetch(`${apiUrl}/sessions/switch-table`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-device-id": deviceId,
+        },
+        body: JSON.stringify({
+          device_id: deviceId,
+          from_session_id: sessionConflict.activeSessionId,
+          to_table_number: sessionConflict.requestedTableNumber,
+        }),
+      });
+
+      if (res.status === 403) {
+        const errData = await res.json();
+        setSessionConflict((prev) => (prev ? { ...prev, hasPlacedOrders: true } : null));
+        alert(errData.error || "Orders already placed. Please reach out to a waiter to change tables.");
+        return;
+      }
+
+      if (!res.ok) {
+        throw new Error("Failed to switch table");
+      }
+
+      const targetTable = sessionConflict.requestedTableNumber;
+      syncGuardRef.current.invalidate();
+      cartRef.current = [];
+      setCart([]);
+      setPlacedServes([]);
+      setServeCount(0);
+      setSessionId(null);
+      setCustomerPhone(null);
+      localStorage.removeItem("restaurant_sessionId");
+      localStorage.setItem("restaurant_table", String(targetTable));
+
+      const initRes = await fetch(`${apiUrl}/sessions?table=${targetTable}`, {
+        headers: { "x-device-id": deviceId },
+      });
+
+      if (initRes.ok) {
+        const data = await initRes.json();
+        setTableNumber(String(targetTable));
+        setSessionId(data.sessionId);
+        if (data.tabName) setTabName(data.tabName);
+        setCustomerPhone(data.customerPhone ?? data.customer_phone ?? null);
+        localStorage.setItem("restaurant_sessionId", data.sessionId);
+        setSessionConflict(null);
+      }
+    } catch (err) {
+      console.error("Switch Table Error:", err);
+      alert("Failed to switch tables. Please try again.");
+    } finally {
+      setIsSwitchingTable(false);
+    }
+  };
+
+  const clearSessionConflict = () => {
+    setSessionConflict(null);
   };
 
   const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
@@ -484,6 +661,11 @@ function CartProviderInner({ children }: { children: ReactNode }) {
         sessionId,
         tableNumber,
         tabName,
+        customerPhone,
+        sessionConflict,
+        isSwitchingTable,
+        switchTable,
+        clearSessionConflict,
         addToCart,
         updateQuantity,
         updateNotes,
@@ -497,6 +679,7 @@ function CartProviderInner({ children }: { children: ReactNode }) {
         placedServes,
         placeCurrentOrder,
         cancelSession,
+        markSessionBilled,
         sessionStatus,
         outOfStockAlerts,
         dismissOutOfStockAlert,
@@ -531,6 +714,10 @@ function CartProviderInner({ children }: { children: ReactNode }) {
         isParcelLandingPage={isParcelLandingPage}
         tableNumber={tableNumber}
         isLoaded={isLoaded}
+        sessionConflict={sessionConflict}
+        isSwitchingTable={isSwitchingTable}
+        onSwitchTable={switchTable}
+        onClearConflict={clearSessionConflict}
       >
         {children}
       </RouteGuard>

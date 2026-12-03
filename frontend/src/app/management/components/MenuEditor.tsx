@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { getApiUrl } from "@/lib/utils";
+import { PollGuard } from "@/lib/pollGuard";
 import {
   Search,
   ChevronDown,
@@ -107,6 +108,7 @@ export default function MenuEditor() {
   const [imageUploadError, setImageUploadError] = useState<string | null>(null);
 
   const apiUrl = getApiUrl();
+  const menuGuardRef = useRef(new PollGuard());
 
   // QR URL Generator
   const currentOrigin =
@@ -141,18 +143,23 @@ export default function MenuEditor() {
     }
   };
 
-  const fetchData = async () => {
+  const fetchData = async (force = false) => {
+    const token = menuGuardRef.current.beginPoll(force);
+    if (token === null) return;
     try {
       const [menuRes, catRes] = await Promise.all([
-        fetch(`${apiUrl}/management/menu`),
-        fetch(`${apiUrl}/management/categories`),
+        fetch(`${apiUrl}/management/menu`, { cache: "no-store" }),
+        fetch(`${apiUrl}/management/categories`, { cache: "no-store" }),
       ]);
-      if (menuRes.ok) {
-        const data = await menuRes.json();
-        setMenuItems(data.items || []);
+      const menuData = menuRes.ok ? await menuRes.json() : null;
+      const catData = catRes.ok ? await catRes.json() : null;
+      if (!menuGuardRef.current.shouldApply(token, force)) return;
+
+      if (menuData) {
+        setMenuItems(menuData.items || []);
       }
-      if (catRes.ok) {
-        const cats = (await catRes.json()).categories || [];
+      if (catData) {
+        const cats = catData.categories || [];
         setCategories(cats);
         if (cats.length > 0 && !menuForm.category_id) {
           setMenuForm((prev) => ({ ...prev, category_id: cats[0].id }));
@@ -166,37 +173,50 @@ export default function MenuEditor() {
   };
 
   useEffect(() => {
-    fetchData();
-    const interval = setInterval(fetchData, 4000);
+    fetchData(true);
+    const interval = setInterval(() => fetchData(false), 4000);
     return () => clearInterval(interval);
   }, [apiUrl]);
 
   const toggleStock = async (id: string, currentStatus: boolean) => {
+    menuGuardRef.current.beginMutation();
     setMenuItems((prev) =>
       prev.map((item) =>
         item.id === id ? { ...item, is_available: !currentStatus } : item
       )
     );
     try {
-      await fetch(`${apiUrl}/management/menu/${id}`, {
+      const res = await fetch(`${apiUrl}/management/menu/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ is_available: !currentStatus }),
       });
+      if (!res.ok) throw new Error("Failed to update stock");
     } catch (err) {
       console.error("Failed to update stock", err);
-      fetchData();
+      setMenuItems((prev) =>
+        prev.map((item) =>
+          item.id === id ? { ...item, is_available: currentStatus } : item
+        )
+      );
+    } finally {
+      menuGuardRef.current.endMutation(500);
     }
   };
 
   const deleteMenuItem = async (id: string) => {
     if (!confirm("Are you sure you want to permanently delete this menu item?")) return;
+    const previousItems = menuItems;
+    menuGuardRef.current.beginMutation();
     setMenuItems((prev) => prev.filter((item) => item.id !== id));
     try {
-      await fetch(`${apiUrl}/management/menu/${id}`, { method: "DELETE" });
+      const res = await fetch(`${apiUrl}/management/menu/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Failed to delete menu item");
     } catch (err) {
       console.error("Failed to delete", err);
-      fetchData();
+      setMenuItems(previousItems);
+    } finally {
+      menuGuardRef.current.endMutation(500);
     }
   };
 
@@ -252,6 +272,7 @@ export default function MenuEditor() {
     const targetIndex = direction === "up" ? index - 1 : index + 1;
     if (targetIndex < 0 || targetIndex >= categories.length) return;
 
+    const previousCategories = categories;
     const reordered = [...categories];
     const [moved] = reordered.splice(index, 1);
     reordered.splice(targetIndex, 0, moved);
@@ -261,17 +282,21 @@ export default function MenuEditor() {
       display_order: idx + 1,
     }));
 
+    menuGuardRef.current.beginMutation();
     setCategories(reordered.map((cat, idx) => ({ ...cat, display_order: idx + 1 })));
 
     try {
-      await fetch(`${apiUrl}/management/categories/reorder`, {
+      const res = await fetch(`${apiUrl}/management/categories/reorder`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ orders: payload }),
       });
+      if (!res.ok) throw new Error("Failed to reorder categories");
     } catch (err) {
       console.error("Failed to reorder categories", err);
-      fetchData();
+      setCategories(previousCategories);
+    } finally {
+      menuGuardRef.current.endMutation(500);
     }
   };
 
@@ -280,6 +305,7 @@ export default function MenuEditor() {
     if (!newCategoryName.trim()) return;
     setCategoryActionLoading(true);
     setCategoryError(null);
+    menuGuardRef.current.beginMutation();
     try {
       const res = await fetch(`${apiUrl}/management/categories`, {
         method: "POST",
@@ -296,12 +322,18 @@ export default function MenuEditor() {
     } catch (err) {
       setCategoryError("Failed to add category");
     } finally {
+      menuGuardRef.current.endMutation(500);
       setCategoryActionLoading(false);
     }
   };
 
   const handleRenameCategory = async (id: string, name: string) => {
     if (!name.trim()) return;
+    const previousCategories = categories;
+    menuGuardRef.current.beginMutation();
+    setCategories((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, name: name.trim() } : c))
+    );
     try {
       const res = await fetch(`${apiUrl}/management/categories/${id}`, {
         method: "PATCH",
@@ -309,19 +341,22 @@ export default function MenuEditor() {
         body: JSON.stringify({ name: name.trim() }),
       });
       if (res.ok) {
-        setCategories((prev) =>
-          prev.map((c) => (c.id === id ? { ...c, name: name.trim() } : c))
-        );
         setEditingCategory(null);
+      } else {
+        setCategories(previousCategories);
       }
     } catch (err) {
       console.error("Rename failed", err);
+      setCategories(previousCategories);
+    } finally {
+      menuGuardRef.current.endMutation(500);
     }
   };
 
   const handleDeleteCategory = async (id: string, name: string) => {
     if (!confirm(`Are you sure you want to delete category "${name}"?`)) return;
     setCategoryError(null);
+    menuGuardRef.current.beginMutation();
     try {
       const res = await fetch(`${apiUrl}/management/categories/${id}`, {
         method: "DELETE",
@@ -334,6 +369,8 @@ export default function MenuEditor() {
       }
     } catch (err) {
       setCategoryError("Failed to delete category");
+    } finally {
+      menuGuardRef.current.endMutation(500);
     }
   };
 
@@ -394,6 +431,7 @@ export default function MenuEditor() {
       ? `${apiUrl}/management/menu/${editingItem.id}`
       : `${apiUrl}/management/menu`;
 
+    menuGuardRef.current.beginMutation();
     try {
       const parsedVariants = menuForm.hasVariants
         ? menuForm.variants
@@ -442,6 +480,8 @@ export default function MenuEditor() {
     } catch (err) {
       console.error("Failed to save menu item", err);
       alert("Failed to save menu item");
+    } finally {
+      menuGuardRef.current.endMutation(500);
     }
   };
 

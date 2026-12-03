@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { getApiUrl } from "@/lib/utils";
+import { PollGuard } from "@/lib/pollGuard";
 import {
   TrendingUp,
   TrendingDown,
@@ -151,13 +152,17 @@ export default function OverviewMetrics({ onNavigateTab }: OverviewMetricsProps)
   >("today");
 
   const apiUrl = getApiUrl();
+  const overviewGuardRef = useRef(new PollGuard());
 
   const fetchOverview = async (showSpinner = false) => {
     if (showSpinner) setRefreshing(true);
+    const token = overviewGuardRef.current.beginPoll(showSpinner);
+    if (token === null) return;
     try {
       const res = await fetch(`${apiUrl}/management/overview`, { cache: "no-store" });
       if (res.ok) {
         const json = await res.json();
+        if (!overviewGuardRef.current.shouldApply(token, showSpinner)) return;
         setData(json);
       }
     } catch (err) {

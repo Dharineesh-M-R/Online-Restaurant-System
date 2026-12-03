@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { getApiUrl } from "@/lib/utils";
+import { getApiUrl, formatCustomerPhone } from "@/lib/utils";
 import {
   Search,
   TrendingUp,
@@ -13,6 +13,7 @@ import {
   X,
   FileSpreadsheet,
   Eye,
+  Phone,
 } from "lucide-react";
 
 interface PastOrder {
@@ -27,6 +28,8 @@ interface PastOrder {
   createdAt: string;
   waiterName?: string;
   waiterEmployeeId?: string | null;
+  customerPhone?: string | null;
+  customer_phone?: string | null;
   chefs?: string[];
 }
 
@@ -100,9 +103,11 @@ export default function BillingHistory() {
   };
 
   const displayOrders = orders.filter((order) => {
+    const guestPhone = order.customerPhone || order.customer_phone || "";
     const matchesSearch =
       order.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      order.tableNumber.toString().includes(searchQuery);
+      order.tableNumber.toString().includes(searchQuery) ||
+      guestPhone.includes(searchQuery);
 
     if (!matchesSearch) return false;
     if (dateFilter === "all") return true;
@@ -126,7 +131,7 @@ export default function BillingHistory() {
 
   const handleExport = () => {
     if (displayOrders.length === 0) return alert("No data available to export!");
-    const headers = ["Order ID", "Date & Time", "Table", "Assigned Waiter", "Chef(s)", "Original Amount", "Discount", "Paid Amount", "Method", "Status"];
+    const headers = ["Order ID", "Date & Time", "Table", "Customer Mobile", "Assigned Waiter", "Chef(s)", "Original Amount", "Discount", "Paid Amount", "Method", "Status"];
     const csvRows = [
       headers.join(","),
       ...displayOrders.map((o) =>
@@ -134,6 +139,7 @@ export default function BillingHistory() {
           o.id,
           `"${parseDatabaseDate(o.createdAt).toLocaleString()}"`,
           o.tableNumber,
+          `"${o.customerPhone || o.customer_phone || ""}"`,
           `"${o.waiterName || "Unassigned"}"`,
           `"${(o.chefs || []).join("; ") || "N/A"}"`,
           o.originalAmount || o.totalAmount,
@@ -293,11 +299,19 @@ export default function BillingHistory() {
                     })}
                   </td>
                   <td className="py-4 px-5">
-                    <span className="bg-stone-100 text-stone-800 px-2.5 py-1 rounded-lg font-black text-[11px]">
-                      {order.tableNumber > 100
-                        ? `Parcel #${order.tableNumber - 100}`
-                        : `Table #${order.tableNumber}`}
-                    </span>
+                    <div className="flex flex-col items-start gap-1">
+                      <span className="bg-stone-100 text-stone-800 px-2.5 py-1 rounded-lg font-black text-[11px]">
+                        {order.tableNumber > 100
+                          ? `Parcel #${order.tableNumber - 100}`
+                          : `Table #${order.tableNumber}`}
+                      </span>
+                      {(order.customerPhone || order.customer_phone) && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-2 py-0.5 rounded-md whitespace-nowrap">
+                          <Phone size={9} />
+                          <span>{formatCustomerPhone(order.customerPhone || order.customer_phone)}</span>
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="py-4 px-5">
                     {order.waiterName && order.waiterName !== "Unassigned" ? (
@@ -417,6 +431,14 @@ export default function BillingHistory() {
                 {selectedOrder.waiterName && selectedOrder.waiterName !== "Unassigned" && (
                   <p className="text-[11px] font-bold text-blue-700 mt-1">
                     Assigned Waiter: {selectedOrder.waiterName}
+                  </p>
+                )}
+                {(selectedOrder.customerPhone || selectedOrder.customer_phone) && (
+                  <p className="text-[11px] font-bold text-emerald-700 mt-1 flex items-center gap-1">
+                    <Phone size={11} className="shrink-0" />
+                    <span>
+                      Guest Mobile: {formatCustomerPhone(selectedOrder.customerPhone || selectedOrder.customer_phone)}
+                    </span>
                   </p>
                 )}
               </div>

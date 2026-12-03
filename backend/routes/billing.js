@@ -19,11 +19,13 @@ router.get("/tables", async (req, res) => {
           session_id,
           status,
           tab_name,
+          customer_phone,
           created_at,
           assigned_waiter_id,
           staff:assigned_waiter_id ( id, name, employee_id ),
           orders (
             id,
+            customer_phone,
             waiter_id,
             staff:waiter_id ( id, name, employee_id ),
             order_serves (
@@ -56,9 +58,11 @@ router.get("/tables", async (req, res) => {
             session_id,
             status,
             tab_name,
+            customer_phone,
             created_at,
             orders (
               id,
+              customer_phone,
               order_serves (
                 order_items (
                   price,
@@ -98,6 +102,8 @@ router.get("/tables", async (req, res) => {
           paymentMethod: null,
           sessionId: null,
           orderId: null,
+          customerPhone: null,
+          customer_phone: null,
           itemTotal: 0,
           waiterName: null,
           chefs: [],
@@ -113,6 +119,9 @@ router.get("/tables", async (req, res) => {
 
           const assignedWaiter = activeSession?.staff?.name || 
             (activeSession?.orders?.[0]?.staff?.name) || 
+            null;
+          const customerPhone = activeSession?.customer_phone ||
+            activeSession?.orders?.find(o => o.customer_phone)?.customer_phone ||
             null;
 
           if (activeSession.orders && activeSession.orders.length > 0) {
@@ -187,6 +196,8 @@ router.get("/tables", async (req, res) => {
             sessionId: activeSession.session_id,
             sessionCreatedAt: sessionCreatedAt,
             orderId: orderId,
+            customerPhone: customerPhone,
+            customer_phone: customerPhone,
             itemTotal: dynamicTotal,
             waiterName: assignedWaiter,
             chefs: Array.from(chefSet),
@@ -235,10 +246,15 @@ router.post("/checkout", async (req, res) => {
         payment_status: "paid"
       }]);
 
-    // C. Close the Table Session fully
+    // C. Close the Table Session fully and release all linked devices
     await supabase
       .from("table_sessions")
       .update({ status: "completed" })
+      .eq("session_id", sessionId);
+
+    await supabase
+      .from("device_sessions")
+      .delete()
       .eq("session_id", sessionId);
 
     // D. Free the physical table if no other active sessions/sub-tabs remain for this table

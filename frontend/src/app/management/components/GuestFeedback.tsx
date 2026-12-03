@@ -114,32 +114,43 @@ export default function GuestFeedback() {
 
   // Toggle Resolve
   const handleToggleResolve = async (id: string, currentStatus: boolean) => {
+    const nextResolved = !currentStatus;
+    const review = reviews.find((r) => r.id === id);
+    const isLow = Boolean(review && review.overall_rating <= 3);
+
+    // Optimistic update with rollback on error
+    setReviews((prev) =>
+      prev.map((r) => (r.id === id ? { ...r, is_resolved: nextResolved } : r))
+    );
+    if (isLow) {
+      setKpis((prev) => ({
+        ...prev,
+        unresolvedLowCount: Math.max(0, prev.unresolvedLowCount + (nextResolved ? -1 : 1)),
+      }));
+    }
+
     try {
       setUpdatingId(id);
       const res = await fetch(`${apiUrl}/feedback/management/${id}/resolve`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ is_resolved: !currentStatus }),
+        body: JSON.stringify({ is_resolved: nextResolved }),
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        setReviews((prev) =>
-          prev.map((r) => (r.id === id ? { ...r, is_resolved: !currentStatus } : r))
-        );
-        // Refresh KPIs
-        setKpis((prev) => {
-          const delta = !currentStatus ? -1 : 1;
-          const review = reviews.find((r) => r.id === id);
-          const isLow = review && review.overall_rating <= 3;
-          return {
-            ...prev,
-            unresolvedLowCount: isLow ? Math.max(0, prev.unresolvedLowCount + delta) : prev.unresolvedLowCount,
-          };
-        });
+      if (!res.ok) {
+        throw new Error("Failed to update resolution status");
       }
     } catch (err) {
       console.error("Failed to update resolution status:", err);
+      setReviews((prev) =>
+        prev.map((r) => (r.id === id ? { ...r, is_resolved: currentStatus } : r))
+      );
+      if (isLow) {
+        setKpis((prev) => ({
+          ...prev,
+          unresolvedLowCount: Math.max(0, prev.unresolvedLowCount + (nextResolved ? 1 : -1)),
+        }));
+      }
     } finally {
       setUpdatingId(null);
     }

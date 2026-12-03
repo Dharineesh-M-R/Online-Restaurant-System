@@ -3,36 +3,181 @@ import supabase from "../supabase.js";
 
 const router = express.Router();
 
+function normalizePhone(phone) {
+  if (typeof phone !== "string") return null;
+  const trimmed = phone.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function extractDeviceId(req) {
+  const raw = req.headers["x-device-id"] || req.query?.device_id || req.body?.device_id || req.body?.deviceId;
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+async function getTableType(tableNumber) {
+  const num = Number(tableNumber);
+  if (Number.isNaN(num)) return "dine_in";
+  const { data: tblRow } = await supabase
+    .from("tables")
+    .select("table_type")
+    .eq("table_number", num)
+    .maybeSingle();
+  if (tblRow?.table_type) return tblRow.table_type;
+  return num > 100 ? "parcel" : "dine_in";
+}
+
+async function sessionHasPlacedOrders(sessionId) {
+  const { data: activeOrders, error: ordErr } = await supabase
+    .from("orders")
+    .select("id, order_serves ( order_items ( id, status ) )")
+    .eq("session_id", sessionId)
+    .neq("order_status", "cancelled");
+
+  if (ordErr) throw ordErr;
+  if (!activeOrders || activeOrders.length === 0) return false;
+
+  for (const ord of activeOrders) {
+    for (const serve of ord.order_serves || []) {
+      for (const item of serve.order_items || []) {
+        if (item.status !== "cancelled") {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+async function linkDeviceToSession(deviceId, sessionId, tableNumber, tableType) {
+  if (!deviceId || !sessionId || tableType === "parcel" || Number(tableNumber) > 100) return;
+  const { error } = await supabase
+    .from("device_sessions")
+    .upsert(
+      [{ device_id: deviceId, session_id: sessionId, table_number: Number(tableNumber) }],
+      { onConflict: "device_id,session_id" }
+    );
+  if (error) {
+    console.warn("device_sessions upsert warning:", error.message);
+  }
+}
+
+async function findActiveDineInConflict(deviceId, targetTableNumber) {
+  if (!deviceId) return null;
+
+  const { data: linkedDevices, error: dsErr } = await supabase
+    .from("device_sessions")
+    .select(`
+      session_id,
+      table_number,
+      table_sessions!inner (
+        session_id,
+        status,
+        table_number
+      )
+    `)
+    .eq("device_id", deviceId);
+
+  if (dsErr) {
+    console.warn("device_sessions lookup warning:", dsErr.message);
+    return null;
+  }
+
+  if (!linkedDevices || linkedDevices.length === 0) return null;
+
+  const openLinks = linkedDevices.filter((row) => {
+    const st = row.table_sessions?.status;
+    return st && !["completed", "cancelled", "closed"].includes(st);
+  });
+
+  if (openLinks.length === 0) return null;
+
+  const linkedTableNums = [...new Set(openLinks.map((l) => Number(l.table_number)))];
+  const { data: linkedTables } = await supabase
+    .from("tables")
+    .select("table_number, table_type")
+    .in("table_number", linkedTableNums);
+
+  const tableTypeMap = new Map(
+    (linkedTables || []).map((t) => [
+      Number(t.table_number),
+      t.table_type || (Number(t.table_number) > 100 ? "parcel" : "dine_in"),
+    ])
+  );
+
+  const conflictingLink = openLinks.find((link) => {
+    const lTableNum = Number(link.table_number);
+    const lType = tableTypeMap.get(lTableNum) || (lTableNum > 100 ? "parcel" : "dine_in");
+    return lType === "dine_in" && targetTableNumber !== null && lTableNum !== Number(targetTableNumber);
+  });
+
+  if (!conflictingLink) return null;
+
+  const hasPlacedOrders = await sessionHasPlacedOrders(conflictingLink.session_id);
+  return {
+    conflict: true,
+    activeTableNumber: Number(conflictingLink.table_number),
+    activeSessionId: conflictingLink.session_id,
+    hasPlacedOrders,
+  };
+}
+
 // 1. Get Active Session (or Create a New One, or load specific Sub-Tab session)
 router.get("/", async (req, res) => {
   const { table, session } = req.query;
   if (!table && !session) return res.status(400).json({ error: "Table number or session ID is required" });
 
+  const deviceId = extractDeviceId(req);
+
   try {
     // If a specific sub-tab session ID was scanned/requested
     if (session) {
-      const { data: specificSession, error: specificErr } = await supabase
+      const { data: specificSession } = await supabase
         .from("table_sessions")
-        .select("session_id, table_number, cart_items, tab_name, status")
+        .select("session_id, table_number, cart_items, tab_name, status, customer_phone")
         .eq("session_id", session)
         .neq("status", "completed")
         .neq("status", "cancelled")
         .maybeSingle();
 
       if (specificSession) {
+        const specTableNum = Number(specificSession.table_number);
+        const specTableType = await getTableType(specTableNum);
+
+        if (specTableType === "dine_in" && deviceId) {
+          const conflict = await findActiveDineInConflict(deviceId, specTableNum);
+          if (conflict) {
+            return res.status(409).json(conflict);
+          }
+          await linkDeviceToSession(deviceId, specificSession.session_id, specTableNum, specTableType);
+        }
+
         return res.json({
           sessionId: specificSession.session_id,
           cart: specificSession.cart_items || [],
           tabName: specificSession.tab_name || "Main",
           tableNumber: specificSession.table_number,
+          customerPhone: specificSession.customer_phone || null,
+          customer_phone: specificSession.customer_phone || null,
         });
+      }
+    }
+
+    const targetTableNum = Number(table);
+    const targetTableType = await getTableType(targetTableNum);
+
+    if (targetTableType === "dine_in" && deviceId) {
+      const conflict = await findActiveDineInConflict(deviceId, targetTableNum);
+      if (conflict) {
+        return res.status(409).json(conflict);
       }
     }
 
     // Default to main active session for the table
     const { data: activeSession, error: fetchError } = await supabase
       .from("table_sessions")
-      .select("session_id, cart_items, tab_name")
+      .select("session_id, cart_items, tab_name, customer_phone")
       .eq("table_number", table)
       .neq("status", "completed") 
       .neq("status", "cancelled") 
@@ -43,10 +188,15 @@ router.get("/", async (req, res) => {
     if (fetchError) throw fetchError;
 
     if (activeSession) {
+      if (targetTableType === "dine_in" && deviceId) {
+        await linkDeviceToSession(deviceId, activeSession.session_id, targetTableNum, targetTableType);
+      }
       return res.json({
         sessionId: activeSession.session_id,
         cart: activeSession.cart_items || [],
         tabName: activeSession.tab_name || "Main",
+        customerPhone: activeSession.customer_phone || null,
+        customer_phone: activeSession.customer_phone || null,
       });
     }
 
@@ -62,7 +212,12 @@ router.get("/", async (req, res) => {
       }]);
 
     if (insertError) throw insertError;
-    res.json({ sessionId: newSessionId, cart: [], tabName: "Main" });
+
+    if (targetTableType === "dine_in" && deviceId) {
+      await linkDeviceToSession(deviceId, newSessionId, targetTableNum, targetTableType);
+    }
+
+    res.json({ sessionId: newSessionId, cart: [], tabName: "Main", customerPhone: null, customer_phone: null });
 
   } catch (err) {
     console.error("Get Session Error:", err);
@@ -77,7 +232,7 @@ router.get("/:sessionId/sync", async (req, res) => {
   try {
     const { data: sessionData, error: sessionErr } = await supabase
       .from("table_sessions")
-      .select("table_number, cart_items, status, tab_name")
+      .select("table_number, cart_items, status, tab_name, customer_phone")
       .eq("session_id", sessionId)
       .neq("status", "completed")
       .neq("status", "cancelled") // 🔥 FIX: Forces a 404 if the session was force closed!
@@ -97,6 +252,7 @@ router.get("/:sessionId/sync", async (req, res) => {
       .from("orders")
       .select(`
         id,
+        customer_phone,
         order_serves (
           id,
           serve_number,
@@ -165,12 +321,16 @@ router.get("/:sessionId/sync", async (req, res) => {
 
     formattedServes.sort((a, b) => a.serveNumber - b.serveNumber);
 
+    const resolvedPhone = sessionData.customer_phone || activeOrder?.customer_phone || null;
+
     res.json({
       cart: sessionData.cart_items || [],
       serves: formattedServes,
       sessionStatus: sessionData.status,
       tabName: sessionData.tab_name || "Main",
       tableNumber: sessionData.table_number,
+      customerPhone: resolvedPhone,
+      customer_phone: resolvedPhone,
     });
   } catch (err) {
     console.error("Sync Error:", err);
@@ -181,12 +341,17 @@ router.get("/:sessionId/sync", async (req, res) => {
 // 3. Update the Shared Cart
 router.patch("/:sessionId/cart", async (req, res) => {
   const { sessionId } = req.params;
-  const { cart } = req.body;
+  const { cart, customer_phone, customerPhone } = req.body;
 
   try {
+    const updatePayload = { cart_items: cart };
+    if (customer_phone !== undefined || customerPhone !== undefined) {
+      updatePayload.customer_phone = normalizePhone(customer_phone ?? customerPhone);
+    }
+
     const { error } = await supabase
       .from("table_sessions")
-      .update({ cart_items: cart })
+      .update(updatePayload)
       .eq("session_id", sessionId);
     
     if (error) throw error;
@@ -201,12 +366,13 @@ router.patch("/:sessionId/cart", async (req, res) => {
 // 4. Place a New Order
 router.post("/:sessionId/orders", async (req, res) => {
   const { sessionId } = req.params;
-  const { serveNumber, items, serveTotal } = req.body;
+  const { serveNumber, items, serveTotal, customer_phone, customerPhone } = req.body;
+  const incomingPhone = normalizePhone(customer_phone ?? customerPhone);
 
   try {
     const { data: session, error: sessionErr } = await supabase
       .from("table_sessions")
-      .select("table_number")
+      .select("table_number, customer_phone")
       .eq("session_id", sessionId)
       .neq("status", "completed")
       .neq("status", "cancelled") 
@@ -224,7 +390,7 @@ router.post("/:sessionId/orders", async (req, res) => {
     let orderId;
     const { data: existingOrder, error: orderFetchErr } = await supabase
       .from("orders")
-      .select("id, serve_count, total_amount")
+      .select("id, serve_count, total_amount, customer_phone")
       .eq("table_id", tableInfo.id)
       .eq("session_id", sessionId)
       .neq("order_status", "completed")
@@ -235,14 +401,21 @@ router.post("/:sessionId/orders", async (req, res) => {
 
     if (orderFetchErr) throw orderFetchErr;
 
+    const resolvedPhone = incomingPhone || existingOrder?.customer_phone || session?.customer_phone || null;
+
     if (existingOrder) {
       orderId = existingOrder.id;
+      const orderUpdate = {
+        serve_count: existingOrder.serve_count + 1,
+        total_amount: Number(existingOrder.total_amount) + Number(serveTotal),
+      };
+      if (resolvedPhone && resolvedPhone !== existingOrder.customer_phone) {
+        orderUpdate.customer_phone = resolvedPhone;
+      }
+
       const { error: updateErr } = await supabase
         .from("orders")
-        .update({
-          serve_count: existingOrder.serve_count + 1,
-          total_amount: Number(existingOrder.total_amount) + Number(serveTotal)
-        })
+        .update(orderUpdate)
         .eq("id", orderId);
       
       if (updateErr) throw updateErr;
@@ -254,7 +427,8 @@ router.post("/:sessionId/orders", async (req, res) => {
           session_id: sessionId, 
           total_amount: serveTotal,
           serve_count: 1,
-          order_status: "pending" 
+          order_status: "pending",
+          customer_phone: resolvedPhone,
         }])
         .select("id")
         .single();
@@ -294,9 +468,14 @@ router.post("/:sessionId/orders", async (req, res) => {
     
     if (itemsErr) throw itemsErr;
 
+    const sessionUpdate = { cart_items: [] };
+    if (resolvedPhone && resolvedPhone !== session?.customer_phone) {
+      sessionUpdate.customer_phone = resolvedPhone;
+    }
+
     const { error: clearCartErr } = await supabase
       .from("table_sessions")
-      .update({ cart_items: [] })
+      .update(sessionUpdate)
       .eq("session_id", sessionId);
     
     if (clearCartErr) throw clearCartErr;
@@ -342,10 +521,51 @@ router.post("/:sessionId/cancel", async (req, res) => {
 
     if (error) throw error;
 
+    await supabase
+      .from("device_sessions")
+      .delete()
+      .eq("session_id", sessionId);
+
     res.json({ success: true, message: "Session cancelled." });
   } catch (err) {
     console.error("Cancel Error:", err);
     res.status(500).json({ error: "Failed to cancel session" });
+  }
+});
+
+// 7. Switch Dine-In Table (Allowed only when current session has 0 placed orders)
+router.post("/switch-table", async (req, res) => {
+  const deviceId = extractDeviceId(req);
+  const fromSessionId = req.body?.from_session_id || req.body?.fromSessionId;
+  const toTableNumber = req.body?.to_table_number || req.body?.toTableNumber;
+
+  if (!deviceId || !fromSessionId) {
+    return res.status(400).json({ error: "device_id and from_session_id are required" });
+  }
+
+  try {
+    const hasOrders = await sessionHasPlacedOrders(fromSessionId);
+    if (hasOrders) {
+      return res.status(403).json({
+        error: "Orders already placed. Please reach out to a waiter to change tables.",
+      });
+    }
+
+    const { error: delErr } = await supabase
+      .from("device_sessions")
+      .delete()
+      .eq("device_id", deviceId)
+      .eq("session_id", fromSessionId);
+
+    if (delErr) throw delErr;
+
+    res.json({
+      success: true,
+      toTableNumber: toTableNumber ? Number(toTableNumber) : null,
+    });
+  } catch (err) {
+    console.error("Switch Table Error:", err);
+    res.status(500).json({ error: "Failed to switch table" });
   }
 });
 

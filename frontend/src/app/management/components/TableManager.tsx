@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import {
   LayoutGrid,
   Users,
@@ -23,6 +23,7 @@ import {
   UtensilsCrossed,
 } from "lucide-react";
 import { getApiUrl } from "@/lib/utils";
+import { PollGuard } from "@/lib/pollGuard";
 
 interface DiningZone {
   id: string;
@@ -100,23 +101,28 @@ export default function TableManager() {
   const [isAddingTokens, setIsAddingTokens] = useState(false);
 
   const apiUrl = getApiUrl();
+  const tableGuardRef = useRef(new PollGuard());
 
   // 1. Fetch Zones & Tables
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (force = false) => {
+    const token = tableGuardRef.current.beginPoll(force);
+    if (token === null) return;
     try {
       const [zonesRes, tablesRes] = await Promise.all([
-        fetch(`${apiUrl}/management/floor/zones`),
-        fetch(`${apiUrl}/management/floor/tables`),
+        fetch(`${apiUrl}/management/floor/zones`, { cache: "no-store" }),
+        fetch(`${apiUrl}/management/floor/tables`, { cache: "no-store" }),
       ]);
 
-      if (zonesRes.ok) {
-        const zData = await zonesRes.json();
+      const zData = zonesRes.ok ? await zonesRes.json() : null;
+      const tData = tablesRes.ok ? await tablesRes.json() : null;
+      if (!tableGuardRef.current.shouldApply(token, force)) return;
+
+      if (zData) {
         setZones(zData.zones || []);
         if (zData.unassigned) setUnassignedZone(zData.unassigned);
       }
 
-      if (tablesRes.ok) {
-        const tData = await tablesRes.json();
+      if (tData) {
         setTables(tData.tables || []);
       }
     } catch (err) {
@@ -128,12 +134,12 @@ export default function TableManager() {
   }, [apiUrl]);
 
   useEffect(() => {
-    fetchData();
+    fetchData(true);
   }, [fetchData]);
 
   const handleRefresh = () => {
     setRefreshing(true);
-    fetchData();
+    fetchData(true);
   };
 
   // 2. Filtered Lists
@@ -329,22 +335,31 @@ export default function TableManager() {
   };
 
   const handleToggleTableActive = async (table: TableRecord) => {
+    const nextActive = !table.is_active;
+    tableGuardRef.current.beginMutation();
+    setTables((prev) =>
+      prev.map((t) => (t.id === table.id ? { ...t, is_active: nextActive } : t))
+    );
     try {
       const res = await fetch(`${apiUrl}/management/floor/tables/${table.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ is_active: !table.is_active }),
+        body: JSON.stringify({ is_active: nextActive }),
       });
 
-      if (res.ok) {
+      if (!res.ok) {
         setTables((prev) =>
-          prev.map((t) => (t.id === table.id ? { ...t, is_active: !table.is_active } : t))
+          prev.map((t) => (t.id === table.id ? { ...t, is_active: table.is_active } : t))
         );
-      } else {
         alert("Failed to toggle table status");
       }
     } catch {
+      setTables((prev) =>
+        prev.map((t) => (t.id === table.id ? { ...t, is_active: table.is_active } : t))
+      );
       alert("Network error toggling table status");
+    } finally {
+      tableGuardRef.current.endMutation(400);
     }
   };
 

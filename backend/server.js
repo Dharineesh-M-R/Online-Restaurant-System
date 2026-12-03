@@ -17,6 +17,7 @@ import floorRoutes from "./routes/floor.js";
 dotenv.config();
 
 const app = express();
+app.set("etag", false);
 
 // Dynamic CORS & Private Network Access support for Vercel, LAN, and Localhost
 const allowedOrigins = [
@@ -43,10 +44,13 @@ app.use((req, res, next) => {
     res.header("Access-Control-Allow-Origin", "*");
   }
 
-  res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization, bypass-tunnel-reminder");
+  res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization, bypass-tunnel-reminder, x-device-id");
   res.header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
   res.header("Access-Control-Allow-Private-Network", "true");
   res.header("Access-Control-Allow-Credentials", "true");
+  res.header("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+  res.header("Pragma", "no-cache");
+  res.header("Expires", "0");
 
   if (req.method === "OPTIONS") {
     return res.sendStatus(204);
