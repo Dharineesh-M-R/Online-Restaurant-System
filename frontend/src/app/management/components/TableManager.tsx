@@ -482,49 +482,49 @@ export default function TableManager() {
   }
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
+    <div className="space-y-4 sm:space-y-6 max-w-7xl mx-auto">
       
       {/* Top Header & Tab Switcher */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-stone-200/80">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-stone-200/80">
         <div>
-          <h2 className="text-2xl font-black text-stone-900 tracking-tight flex items-center gap-2">
-            <LayoutGrid className="text-orange-600" size={24} />
-            <span>Tables & Zones Management</span>
+          <h2 className="text-lg sm:text-2xl font-black text-stone-900 tracking-tight flex items-center gap-2">
+            <LayoutGrid className="text-orange-600 shrink-0" size={20} />
+            <span>Tables & Zones</span>
           </h2>
-          <p className="text-xs text-stone-500 font-medium mt-0.5">
+          <p className="hidden sm:block text-xs text-stone-500 font-medium mt-0.5">
             Configure dining floor sections, seating capacity, scannable tabletop QR codes, and takeaway parcel tokens.
           </p>
         </div>
 
         {/* Tab Switcher & Refresh */}
-        <div className="flex items-center gap-2">
-          <div className="flex p-1 bg-stone-100 rounded-2xl border border-stone-200">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="flex flex-1 sm:flex-initial p-1 bg-stone-100 rounded-2xl border border-stone-200">
             <button
               onClick={() => setActiveTab("dine_in")}
-              className={`px-4 py-2 rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer ${
+              className={`flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 activeTab === "dine_in"
                   ? "bg-white text-stone-900 shadow-xs"
                   : "text-stone-600 hover:text-stone-900"
               }`}
             >
               <UtensilsCrossed size={14} />
-              <span>Dine-In Tables</span>
-              <span className="ml-1 text-[10px] px-1.5 py-0.2 rounded-full bg-stone-100 text-stone-600 font-bold">
+              <span>Dine-In</span>
+              <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-stone-100 text-stone-600 font-bold">
                 {tables.filter((t) => t.table_type === "dine_in").length}
               </span>
             </button>
 
             <button
               onClick={() => setActiveTab("parcel")}
-              className={`px-4 py-2 rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer ${
+              className={`flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 activeTab === "parcel"
                   ? "bg-purple-600 text-white shadow-xs"
                   : "text-stone-600 hover:text-stone-900"
               }`}
             >
               <ShoppingBag size={14} />
-              <span>Parcel Token Pool</span>
-              <span className="ml-1 text-[10px] px-1.5 py-0.2 rounded-full bg-purple-100 text-purple-700 font-bold">
+              <span>Parcels</span>
+              <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-purple-100 text-purple-700 font-bold">
                 {tables.filter((t) => t.table_type === "parcel").length}
               </span>
             </button>
@@ -533,7 +533,7 @@ export default function TableManager() {
           <button
             onClick={handleRefresh}
             disabled={refreshing}
-            className="p-2.5 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-stone-600 transition shadow-2xs"
+            className="w-10 h-10 shrink-0 flex items-center justify-center rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-stone-600 transition shadow-2xs cursor-pointer"
             title="Refresh floor status"
           >
             <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />
@@ -545,64 +545,67 @@ export default function TableManager() {
       {/* TAB 1: DINE-IN TABLES & ZONES */}
       {/* ========================================================================= */}
       {activeTab === "dine_in" && (
-        <div className="space-y-6 animate-in fade-in duration-200">
+        <div className="space-y-4 sm:space-y-6 animate-in fade-in duration-200">
           
           {/* Top KPI Cards Strip */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-2xs flex items-center justify-between">
-              <div>
-                <p className="text-[10px] font-black uppercase tracking-widest text-stone-400">
-                  Active Dine-In Tables
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-4">
+            <div className="bg-white p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl border border-stone-200/80 shadow-2xs flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[10px] font-black uppercase tracking-widest text-stone-400 truncate">
+                  Active Tables
                 </p>
-                <h3 className="text-2xl font-black text-stone-900 mt-1">
+                <h3 className="text-xl sm:text-2xl font-black text-stone-900 mt-0.5">
                   {dineInKPIs.active}{" "}
-                  <span className="text-xs font-bold text-stone-400 font-normal">
-                    / {dineInKPIs.total} configured
+                  <span className="text-[11px] font-bold text-stone-400 font-normal">
+                    / {dineInKPIs.total}
                   </span>
                 </h3>
               </div>
-              <div className="w-12 h-12 rounded-2xl bg-orange-50 text-orange-600 flex items-center justify-center">
-                <UtensilsCrossed size={22} />
+              <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-orange-50 text-orange-600 flex items-center justify-center shrink-0">
+                <UtensilsCrossed size={18} className="sm:hidden" />
+                <UtensilsCrossed size={22} className="hidden sm:block" />
               </div>
             </div>
 
-            <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-2xs flex items-center justify-between">
-              <div>
-                <p className="text-[10px] font-black uppercase tracking-widest text-stone-400">
-                  Occupied Tables Now
+            <div className="bg-white p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl border border-stone-200/80 shadow-2xs flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[10px] font-black uppercase tracking-widest text-stone-400 truncate">
+                  Occupied Now
                 </p>
-                <h3 className="text-2xl font-black text-amber-600 mt-1">
+                <h3 className="text-xl sm:text-2xl font-black text-amber-600 mt-0.5">
                   {dineInKPIs.occupied}{" "}
-                  <span className="text-xs font-bold text-stone-400 font-normal">
+                  <span className="hidden sm:inline text-xs font-bold text-stone-400 font-normal">
                     seated dining
                   </span>
                 </h3>
               </div>
-              <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
-                <Clock size={22} />
+              <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                <Clock size={18} className="sm:hidden" />
+                <Clock size={22} className="hidden sm:block" />
               </div>
             </div>
 
-            <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-2xs flex items-center justify-between">
+            <div className="col-span-2 sm:col-span-1 bg-white p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl border border-stone-200/80 shadow-2xs flex items-center justify-between gap-2">
               <div>
                 <p className="text-[10px] font-black uppercase tracking-widest text-stone-400">
                   Total Seating Capacity
                 </p>
-                <h3 className="text-2xl font-black text-emerald-600 mt-1">
+                <h3 className="text-xl sm:text-2xl font-black text-emerald-600 mt-0.5">
                   {dineInKPIs.totalCapacity}{" "}
                   <span className="text-xs font-bold text-stone-400 font-normal">
                     guest seats
                   </span>
                 </h3>
               </div>
-              <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                <Users size={22} />
+              <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                <Users size={18} className="sm:hidden" />
+                <Users size={22} className="hidden sm:block" />
               </div>
             </div>
           </div>
 
           {/* Zone Filter Strip & Action Buttons */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white p-4 rounded-3xl border border-stone-200/80 shadow-2xs">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3 bg-white p-3.5 sm:p-4 rounded-2xl sm:rounded-3xl border border-stone-200/80 shadow-2xs">
             
             {/* Zone Filter Pills */}
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
@@ -664,33 +667,35 @@ export default function TableManager() {
             </div>
 
             {/* Actions: Search, Manage Zones, Add Table */}
-            <div className="flex items-center gap-2 shrink-0">
-              <div className="relative">
-                <Search size={14} className="absolute left-3 top-2.5 text-stone-400" />
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0 w-full md:w-auto">
+              <div className="relative w-full sm:w-44">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
                 <input
                   type="text"
                   placeholder="Search table #..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-8 pr-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs font-bold text-stone-900 outline-none focus:bg-white focus:border-orange-500 transition w-36 sm:w-44"
+                  className="w-full pl-8 pr-3 py-2.5 sm:py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs font-bold text-stone-900 outline-none focus:bg-white focus:border-orange-500 transition"
                 />
               </div>
 
-              <button
-                onClick={() => setShowZoneModal(true)}
-                className="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-800 rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
-              >
-                <Palette size={14} className="text-orange-600" />
-                <span>Manage Zones</span>
-              </button>
+              <div className="grid grid-cols-2 sm:flex items-center gap-2">
+                <button
+                  onClick={() => setShowZoneModal(true)}
+                  className="px-3.5 py-2.5 sm:py-2 bg-stone-100 hover:bg-stone-200 text-stone-800 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
+                >
+                  <Palette size={14} className="text-orange-600" />
+                  <span>Zones</span>
+                </button>
 
-              <button
-                onClick={() => setShowAddTableModal(true)}
-                className="px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer shadow-xs shadow-orange-600/20 active:scale-95"
-              >
-                <Plus size={15} />
-                <span>Add Table</span>
-              </button>
+                <button
+                  onClick={() => setShowAddTableModal(true)}
+                  className="px-4 py-2.5 sm:py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs shadow-orange-600/20 active:scale-95"
+                >
+                  <Plus size={15} />
+                  <span>Add Table</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -711,7 +716,7 @@ export default function TableManager() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
               {dineInTables.map((table) => {
                 const isOccupied = table.status === "occupied";
                 const zoneColor = table.dining_zones?.color || "#94a3b8";
@@ -719,7 +724,7 @@ export default function TableManager() {
                 return (
                   <div
                     key={table.id}
-                    className={`bg-white rounded-3xl p-5 border transition-all flex flex-col justify-between ${
+                    className={`bg-white rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 border transition-all flex flex-col justify-between ${
                       !table.is_active
                         ? "opacity-60 bg-stone-50 border-stone-200"
                         : isOccupied
@@ -729,10 +734,10 @@ export default function TableManager() {
                   >
                     <div>
                       {/* Card Header: Table # & Live Status */}
-                      <div className="flex items-start justify-between gap-2 mb-3">
-                        <div className="flex items-center gap-2.5">
+                      <div className="flex items-start justify-between gap-1.5 mb-2.5 sm:mb-3">
+                        <div className="flex items-center gap-2 min-w-0">
                           <div
-                            className={`w-11 h-11 rounded-2xl flex items-center justify-center font-black text-base transition-colors ${
+                            className={`w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl flex items-center justify-center font-black text-sm sm:text-base transition-colors shrink-0 ${
                               !table.is_active
                                 ? "bg-stone-200 text-stone-500"
                                 : isOccupied
@@ -742,12 +747,12 @@ export default function TableManager() {
                           >
                             {table.table_number}
                           </div>
-                          <div>
-                            <h4 className="text-sm font-black text-stone-900 leading-tight">
+                          <div className="min-w-0">
+                            <h4 className="text-xs sm:text-sm font-black text-stone-900 leading-tight truncate">
                               Table #{table.table_number}
                             </h4>
                             <span
-                              className={`text-[10px] font-black uppercase tracking-wider block mt-0.5 ${
+                              className={`text-[9px] sm:text-[10px] font-black uppercase tracking-wider block mt-0.5 ${
                                 !table.is_active
                                   ? "text-stone-400"
                                   : isOccupied
@@ -755,7 +760,7 @@ export default function TableManager() {
                                   : "text-emerald-600"
                               }`}
                             >
-                              {!table.is_active ? "Disabled" : isOccupied ? "Occupied" : "Available"}
+                              {!table.is_active ? "Off" : isOccupied ? "Occupied" : "Free"}
                             </span>
                           </div>
                         </div>
@@ -763,51 +768,51 @@ export default function TableManager() {
                         {/* Soft Active / Deactivate Toggle */}
                         <button
                           onClick={() => handleToggleTableActive(table)}
-                          className={`text-[10px] font-black px-2 py-0.5 rounded-md border transition cursor-pointer ${
+                          className={`text-[9px] sm:text-[10px] font-black px-1.5 sm:px-2 py-0.5 rounded-md border transition cursor-pointer shrink-0 ${
                             table.is_active
                               ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
                               : "bg-stone-100 text-stone-500 border-stone-200 hover:bg-stone-200"
                           }`}
                           title={table.is_active ? "Click to disable table" : "Click to re-enable table"}
                         >
-                          {table.is_active ? "Active" : "Disabled"}
+                          {table.is_active ? "Active" : "Off"}
                         </button>
                       </div>
 
                       {/* Badges: Zone & Capacity */}
-                      <div className="flex flex-wrap items-center gap-1.5 mb-4">
+                      <div className="flex flex-wrap items-center gap-1 mb-3 sm:mb-4">
                         <span
-                          className="text-[10px] font-black px-2 py-0.5 rounded-full flex items-center gap-1 text-white shadow-2xs"
+                          className="text-[9px] sm:text-[10px] font-black px-2 py-0.5 rounded-full text-white shadow-2xs truncate max-w-full"
                           style={{ backgroundColor: zoneColor }}
                         >
                           {table.dining_zones?.name || "Unassigned"}
                         </span>
 
-                        <span className="text-[10px] font-bold text-stone-600 bg-stone-100 border border-stone-200/60 px-2 py-0.5 rounded-full flex items-center gap-1">
-                          <Users size={11} className="text-stone-500" />
-                          <span>{table.capacity || 4} Seats</span>
+                        <span className="text-[9px] sm:text-[10px] font-bold text-stone-600 bg-stone-100 border border-stone-200/60 px-2 py-0.5 rounded-full flex items-center gap-1">
+                          <Users size={10} className="text-stone-500" />
+                          <span>{table.capacity || 4}</span>
                         </span>
                       </div>
                     </div>
 
                     {/* Card Actions: Edit, QR, Delete */}
-                    <div className="pt-3 border-t border-stone-100 flex items-center justify-between gap-1.5">
+                    <div className="pt-2.5 sm:pt-3 border-t border-stone-100 flex items-center justify-between gap-1">
                       <button
                         onClick={() => openEditTableModal(table)}
-                        className="p-2 rounded-xl bg-stone-50 hover:bg-stone-100 text-stone-700 transition cursor-pointer flex items-center gap-1 text-xs font-bold"
+                        className="p-2 rounded-xl bg-stone-50 hover:bg-stone-100 text-stone-700 transition cursor-pointer flex items-center gap-1 text-[11px] font-bold"
                         title="Edit Zone & Seating Capacity"
                       >
                         <Edit2 size={13} />
-                        <span>Edit</span>
+                        <span className="hidden sm:inline">Edit</span>
                       </button>
 
                       <button
                         onClick={() => setQrModalTable(table)}
-                        className="p-2 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 transition cursor-pointer flex items-center gap-1 text-xs font-bold"
+                        className="flex-1 sm:flex-initial py-2 px-2.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 transition cursor-pointer flex items-center justify-center gap-1 text-[11px] font-bold"
                         title="View & Download Table QR Code"
                       >
                         <QrCode size={13} />
-                        <span>QR Code</span>
+                        <span>QR</span>
                       </button>
 
                       <button
@@ -850,23 +855,23 @@ export default function TableManager() {
             </div>
 
             {/* Batch Actions */}
-            <div className="flex items-center gap-2">
+            <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
               <button
                 onClick={() => handleBatchParcelTokens(1)}
                 disabled={isAddingTokens}
-                className="px-4 py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-800 rounded-2xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="px-3.5 py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-800 rounded-2xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <Plus size={15} />
-                <span>+ Add 1 Token</span>
+                <span>+ 1 Token</span>
               </button>
 
               <button
                 onClick={() => handleBatchParcelTokens(5)}
                 disabled={isAddingTokens}
-                className="px-4 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-2xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer shadow-xs shadow-purple-600/25 active:scale-95 disabled:opacity-50"
+                className="px-3.5 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-2xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs shadow-purple-600/25 active:scale-95 disabled:opacity-50"
               >
                 <Plus size={15} />
-                <span>+ Add 5 Tokens</span>
+                <span>+ 5 Tokens</span>
               </button>
             </div>
           </div>
@@ -889,7 +894,7 @@ export default function TableManager() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-4">
               {parcelTokens.map((token) => {
                 const isOccupied = token.status === "occupied";
                 const tokenDisplayNum = token.table_number - 100;
@@ -897,7 +902,7 @@ export default function TableManager() {
                 return (
                   <div
                     key={token.id}
-                    className={`bg-white rounded-3xl p-5 border transition-all flex flex-col justify-between ${
+                    className={`bg-white rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 border transition-all flex flex-col justify-between ${
                       !token.is_active
                         ? "opacity-60 bg-stone-50 border-stone-200"
                         : isOccupied
@@ -987,11 +992,11 @@ export default function TableManager() {
       )}
 
       {/* ========================================================================= */}
-      {/* MODAL 1: MANAGE DINING ZONES */}
+      {/* MODAL 1: MANAGE DINING ZONES (Mobile Bottom Sheet) */}
       {/* ========================================================================= */}
       {showZoneModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/60 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white w-full max-w-lg rounded-3xl p-6 shadow-2xl border border-stone-200 animate-in zoom-in-95">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-stone-950/60 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 max-h-[92dvh] overflow-y-auto shadow-2xl border border-stone-200 animate-in slide-in-from-bottom-6 sm:zoom-in-95">
             <div className="flex justify-between items-center pb-3 border-b border-stone-100 mb-4">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center">
@@ -1146,11 +1151,11 @@ export default function TableManager() {
       )}
 
       {/* ========================================================================= */}
-      {/* MODAL 2: ADD DINE-IN TABLE */}
+      {/* MODAL 2: ADD DINE-IN TABLE (Mobile Bottom Sheet) */}
       {/* ========================================================================= */}
       {showAddTableModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/60 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white w-full max-w-md rounded-3xl p-6 shadow-2xl border border-stone-200 animate-in zoom-in-95">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-stone-950/60 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 max-h-[92dvh] overflow-y-auto shadow-2xl border border-stone-200 animate-in slide-in-from-bottom-6 sm:zoom-in-95">
             <div className="flex justify-between items-center pb-3 border-b border-stone-100 mb-4">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center">
@@ -1245,11 +1250,11 @@ export default function TableManager() {
       )}
 
       {/* ========================================================================= */}
-      {/* MODAL 3: EDIT TABLE (ZONE & CAPACITY) */}
+      {/* MODAL 3: EDIT TABLE (Mobile Bottom Sheet) */}
       {/* ========================================================================= */}
       {editingTable && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/60 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white w-full max-w-md rounded-3xl p-6 shadow-2xl border border-stone-200 animate-in zoom-in-95">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-stone-950/60 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 max-h-[92dvh] overflow-y-auto shadow-2xl border border-stone-200 animate-in slide-in-from-bottom-6 sm:zoom-in-95">
             <div className="flex justify-between items-center pb-3 border-b border-stone-100 mb-4">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center">
@@ -1330,11 +1335,11 @@ export default function TableManager() {
       )}
 
       {/* ========================================================================= */}
-      {/* MODAL 4: QR CODE PREVIEW & 1-CLICK PNG DOWNLOAD */}
+      {/* MODAL 4: QR CODE PREVIEW (Mobile Bottom Sheet) */}
       {/* ========================================================================= */}
       {qrModalTable && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/60 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl border border-stone-200 animate-in zoom-in-95 text-center">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-stone-950/60 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-white w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 max-h-[92dvh] overflow-y-auto shadow-2xl border border-stone-200 animate-in slide-in-from-bottom-6 sm:zoom-in-95 text-center">
             
             <div className="flex justify-between items-center pb-3 border-b border-stone-100 mb-4">
               <div className="flex items-center gap-2 text-left">

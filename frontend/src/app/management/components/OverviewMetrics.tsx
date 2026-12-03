@@ -373,18 +373,18 @@ export default function OverviewMetrics({ onNavigateTab }: OverviewMetricsProps)
   };
 
   return (
-    <div className="space-y-8 pb-16 animate-in fade-in duration-300">
+    <div className="space-y-5 sm:space-y-8 pb-8 sm:pb-16 animate-in fade-in duration-300">
       
       {/* Overview Top Action Bar */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-4 sm:p-5 rounded-3xl border border-stone-200/80 shadow-2xs">
-        <div>
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-white p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl border border-stone-200/80 shadow-2xs">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-            <h2 className="text-base font-black text-stone-900 uppercase tracking-tight">
-              Executive Pulse & Operational Metrics
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+            <h2 className="text-sm sm:text-base font-black text-stone-900 uppercase tracking-tight">
+              Executive Pulse & Live Metrics
             </h2>
           </div>
-          <p className="text-xs text-stone-400 font-bold mt-0.5">
+          <p className="hidden sm:block text-xs text-stone-400 font-bold mt-0.5">
             Auto-refreshing live dashboard • Synced across POS, Waiter & KDS
           </p>
         </div>
@@ -392,7 +392,7 @@ export default function OverviewMetrics({ onNavigateTab }: OverviewMetricsProps)
         <button
           onClick={() => fetchOverview(true)}
           disabled={refreshing}
-          className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black bg-stone-100 hover:bg-stone-200 text-stone-700 transition cursor-pointer active:scale-95 shrink-0"
+          className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black bg-stone-100 hover:bg-stone-200 text-stone-700 transition cursor-pointer active:scale-95 shrink-0"
         >
           <RefreshCw size={13} className={refreshing ? "animate-spin text-orange-600" : ""} />
           <span>{refreshing ? "Syncing..." : "Sync Live Pulse"}</span>
@@ -402,25 +402,25 @@ export default function OverviewMetrics({ onNavigateTab }: OverviewMetricsProps)
       {/* ========================================================= */}
       {/* 1. THE LIVE FLOOR (REAL-TIME PULSE) */}
       {/* ========================================================= */}
-      <section className="space-y-3.5">
+      <section className="space-y-3">
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center font-black">
+          <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg sm:rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center font-black text-xs shrink-0">
             1
           </div>
           <div>
-            <h3 className="text-sm font-black text-stone-900 uppercase tracking-wider">
+            <h3 className="text-xs sm:text-sm font-black text-stone-900 uppercase tracking-wider">
               The Live Floor (Real-Time Pulse)
             </h3>
-            <p className="text-[11px] font-bold text-stone-400">
+            <p className="hidden sm:block text-[11px] font-bold text-stone-400">
               Live capacity, unbilled active tables, and kitchen pressure right now
             </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-4">
           
           {/* Card 1A: Active Occupancy Donut */}
-          <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-2xs flex items-center gap-5">
+          <div className="col-span-2 md:col-span-1 bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-stone-200/80 shadow-2xs flex items-center gap-4 sm:gap-5">
             <div className="relative w-28 h-28 shrink-0 flex items-center justify-center">
               <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
                 <circle
@@ -480,47 +480,48 @@ export default function OverviewMetrics({ onNavigateTab }: OverviewMetricsProps)
           </div>
 
           {/* Card 1B: Unbilled Floating Revenue */}
-          <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-2xs flex flex-col justify-between">
-            <div className="flex justify-between items-start">
-              <div>
+          <div className="bg-white p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl border border-stone-200/80 shadow-2xs flex flex-col justify-between gap-2">
+            <div className="flex justify-between items-start gap-1.5">
+              <div className="min-w-0">
                 <span className="text-[10px] font-black uppercase tracking-widest text-stone-400 block mb-1">
-                  Unbilled Floating Revenue
+                  Floating Revenue
                 </span>
-                <p className="text-2xl sm:text-3xl font-black text-emerald-600 tracking-tight">
+                <p className="text-xl sm:text-3xl font-black text-emerald-600 tracking-tight truncate">
                   ₹{liveFloor.unbilledFloatingRevenue.toLocaleString("en-IN")}
                 </p>
               </div>
-              <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100">
-                <DollarSign size={20} />
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100 shrink-0">
+                <DollarSign size={16} className="sm:hidden" />
+                <DollarSign size={20} className="hidden sm:block" />
               </div>
             </div>
 
-            <div className="pt-3 border-t border-stone-100 flex items-center justify-between text-xs">
-              <span className="text-stone-500 font-bold">
-                {liveFloor.activeSessionsCount} active tables ordering
+            <div className="pt-2.5 sm:pt-3 border-t border-stone-100 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px] sm:text-xs">
+              <span className="text-stone-500 font-bold truncate">
+                {liveFloor.activeSessionsCount} active tables
               </span>
-              <span className="text-[10px] font-black uppercase text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
-                60m Cash Forecast
+              <span className="self-start text-[9px] sm:text-[10px] font-black uppercase text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 sm:px-2 py-0.5 rounded-md whitespace-nowrap">
+                60m Forecast
               </span>
             </div>
           </div>
 
           {/* Card 1C: Current Kitchen Load */}
-          <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-2xs flex flex-col justify-between">
-            <div className="flex justify-between items-start">
-              <div>
+          <div className="bg-white p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl border border-stone-200/80 shadow-2xs flex flex-col justify-between gap-2">
+            <div className="flex justify-between items-start gap-1.5">
+              <div className="min-w-0">
                 <span className="text-[10px] font-black uppercase tracking-widest text-stone-400 block mb-1">
-                  Current Kitchen Load
+                  Kitchen Load
                 </span>
-                <div className="flex items-baseline gap-2">
-                  <p className="text-2xl sm:text-3xl font-black text-stone-900 tracking-tight">
+                <div className="flex items-baseline gap-1 sm:gap-2">
+                  <p className="text-xl sm:text-3xl font-black text-stone-900 tracking-tight">
                     {liveFloor.kitchenLoad.total}
                   </p>
-                  <span className="text-xs font-bold text-stone-400 uppercase">dishes on queue</span>
+                  <span className="text-[10px] sm:text-xs font-bold text-stone-400 uppercase truncate">dishes</span>
                 </div>
               </div>
               <div
-                className={`w-10 h-10 rounded-2xl flex items-center justify-center border ${
+                className={`w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl flex items-center justify-center border shrink-0 ${
                   liveFloor.kitchenLoad.total >= 25
                     ? "bg-rose-50 text-rose-600 border-rose-200 animate-pulse"
                     : liveFloor.kitchenLoad.total >= 10
@@ -528,16 +529,16 @@ export default function OverviewMetrics({ onNavigateTab }: OverviewMetricsProps)
                     : "bg-orange-50 text-orange-600 border-orange-200"
                 }`}
               >
-                {liveFloor.kitchenLoad.total >= 15 ? <Flame size={20} /> : <ChefHat size={20} />}
+                {liveFloor.kitchenLoad.total >= 15 ? <Flame size={17} /> : <ChefHat size={17} />}
               </div>
             </div>
 
-            <div className="pt-3 border-t border-stone-100 flex items-center justify-between text-xs font-bold">
-              <span className="text-stone-500">
-                {liveFloor.kitchenLoad.pending} Pending • {liveFloor.kitchenLoad.preparing} Cooking
+            <div className="pt-2.5 sm:pt-3 border-t border-stone-100 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px] sm:text-xs font-bold">
+              <span className="text-stone-500 truncate">
+                {liveFloor.kitchenLoad.pending} Queue • {liveFloor.kitchenLoad.preparing} Cook
               </span>
               <span
-                className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md border ${
+                className={`self-start text-[9px] sm:text-[10px] font-black uppercase px-1.5 sm:px-2 py-0.5 rounded-md border whitespace-nowrap ${
                   liveFloor.kitchenLoad.total >= 25
                     ? "bg-rose-50 text-rose-700 border-rose-200"
                     : liveFloor.kitchenLoad.total >= 10
@@ -556,24 +557,24 @@ export default function OverviewMetrics({ onNavigateTab }: OverviewMetricsProps)
       {/* ========================================================= */}
       {/* 2. FINANCIAL KPIS & REVENUE */}
       {/* ========================================================= */}
-      <section className="space-y-3.5">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+      <section className="space-y-3">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 sm:gap-3">
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center font-black">
+            <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg sm:rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center font-black text-xs shrink-0">
               2
             </div>
             <div>
-              <h3 className="text-sm font-black text-stone-900 uppercase tracking-wider">
-                Financial KPIs & Register Reconciliation
+              <h3 className="text-xs sm:text-sm font-black text-stone-900 uppercase tracking-wider">
+                Financial KPIs & Reconciliation
               </h3>
-              <p className="text-[11px] font-bold text-stone-400">
+              <p className="hidden sm:block text-[11px] font-bold text-stone-400">
                 Gross sales, applied discounts, Average Order Value, and tender breakdown
               </p>
             </div>
           </div>
 
           {/* Timeframe Filter Pills */}
-          <div className="flex gap-1 bg-stone-100 p-1 rounded-2xl border border-stone-200/80">
+          <div className="flex gap-1 bg-stone-100 p-1 rounded-2xl border border-stone-200/80 overflow-x-auto no-scrollbar max-w-full w-full sm:w-auto">
             {[
               { id: "today", label: "Today" },
               { id: "yesterday", label: "Yesterday" },
@@ -584,7 +585,7 @@ export default function OverviewMetrics({ onNavigateTab }: OverviewMetricsProps)
               <button
                 key={tab.id}
                 onClick={() => setSelectedPeriod(tab.id as any)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-black transition cursor-pointer ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
                   selectedPeriod === tab.id
                     ? "bg-stone-900 text-white shadow-xs"
                     : "text-stone-600 hover:text-stone-900 hover:bg-stone-200/60"
@@ -596,70 +597,70 @@ export default function OverviewMetrics({ onNavigateTab }: OverviewMetricsProps)
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-4">
           
           {/* Card 2A: Gross vs. Net Revenue */}
-          <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-2xs space-y-3">
-            <div className="flex justify-between items-start">
-              <div>
+          <div className="bg-white p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl border border-stone-200/80 shadow-2xs space-y-2.5 sm:space-y-3">
+            <div className="flex justify-between items-start gap-1">
+              <div className="min-w-0">
                 <span className="text-[10px] font-black uppercase tracking-widest text-stone-400 block mb-1">
-                  Net Realized Revenue
+                  Net Revenue
                 </span>
-                <p className="text-2xl sm:text-3xl font-black text-stone-900 tracking-tight">
+                <p className="text-xl sm:text-3xl font-black text-stone-900 tracking-tight truncate">
                   ₹{financialMetrics.netRevenue.toLocaleString("en-IN")}
                 </p>
               </div>
-              <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-stone-100 text-stone-700">
+              <span className="hidden sm:inline-block text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-stone-100 text-stone-700 shrink-0">
                 {financialMetrics.ordersCount} Bills Settled
               </span>
             </div>
 
-            <div className="bg-[#faf9f6] p-3 rounded-2xl border border-stone-200/60 space-y-1.5 text-xs font-bold">
-              <div className="flex justify-between text-stone-600">
-                <span>Gross Value (Pre-discount):</span>
+            <div className="bg-[#faf9f6] p-2 sm:p-3 rounded-xl sm:rounded-2xl border border-stone-200/60 space-y-1 text-[10px] sm:text-xs font-bold">
+              <div className="flex justify-between text-stone-600 gap-1">
+                <span>Gross:</span>
                 <span className="text-stone-900 font-black">
                   ₹{financialMetrics.grossRevenue.toLocaleString("en-IN")}
                 </span>
               </div>
-              <div className="flex justify-between text-rose-600">
-                <span className="flex items-center gap-1">
-                  <Percent size={12} /> Discounts Absorbed:
+              <div className="flex justify-between text-rose-600 gap-1">
+                <span className="flex items-center gap-0.5">
+                  <Percent size={10} /> Disc:
                 </span>
                 <span className="font-black">
-                  -₹{financialMetrics.discountsGiven.toLocaleString("en-IN")} ({financialMetrics.discountRate}%)
+                  -₹{financialMetrics.discountsGiven.toLocaleString("en-IN")}
                 </span>
               </div>
             </div>
           </div>
 
           {/* Card 2B: Average Order Value (AOV) */}
-          <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-2xs flex flex-col justify-between">
-            <div className="flex justify-between items-start">
-              <div>
+          <div className="bg-white p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl border border-stone-200/80 shadow-2xs flex flex-col justify-between gap-2">
+            <div className="flex justify-between items-start gap-1.5">
+              <div className="min-w-0">
                 <span className="text-[10px] font-black uppercase tracking-widest text-stone-400 block mb-1">
-                  Average Order Value (AOV)
+                  Avg Order Value
                 </span>
-                <p className="text-2xl sm:text-3xl font-black text-stone-900 tracking-tight">
+                <p className="text-xl sm:text-3xl font-black text-stone-900 tracking-tight">
                   ₹{financialMetrics.aov.toLocaleString("en-IN")}
                 </p>
               </div>
-              <div className="w-10 h-10 rounded-2xl bg-orange-50 text-orange-600 flex items-center justify-center border border-orange-100">
-                <TrendingUp size={20} />
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-orange-50 text-orange-600 flex items-center justify-center border border-orange-100 shrink-0">
+                <TrendingUp size={17} />
               </div>
             </div>
 
-            <div className="pt-3 border-t border-stone-100 space-y-1 text-xs">
-              <p className="font-bold text-stone-700">
-                Calculated across {financialMetrics.ordersCount} closed guest checks
+            <div className="pt-2.5 sm:pt-3 border-t border-stone-100 space-y-0.5 text-[11px] sm:text-xs">
+              <p className="font-bold text-stone-700 truncate">
+                {financialMetrics.ordersCount} closed checks
               </p>
-              <p className="text-[10px] font-bold text-stone-400">
+              <p className="hidden sm:block text-[10px] font-bold text-stone-400">
                 Target AOV: ₹800 • Rising AOV indicates successful upselling
               </p>
             </div>
           </div>
 
           {/* Card 2C: Revenue by Tender Type */}
-          <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-2xs space-y-3">
+          <div className="col-span-2 md:col-span-1 bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-stone-200/80 shadow-2xs space-y-3">
             <div>
               <span className="text-[10px] font-black uppercase tracking-widest text-stone-400 block mb-1">
                 Tender Type Breakdown
@@ -1088,33 +1089,33 @@ export default function OverviewMetrics({ onNavigateTab }: OverviewMetricsProps)
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-4">
           
           {/* Card 5A: Average Kitchen Ticket Time */}
-          <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-2xs flex flex-col justify-between">
-            <div className="flex justify-between items-start">
-              <div>
+          <div className="bg-white p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl border border-stone-200/80 shadow-2xs flex flex-col justify-between gap-2">
+            <div className="flex justify-between items-start gap-1">
+              <div className="min-w-0">
                 <span className="text-[10px] font-black uppercase tracking-widest text-stone-400 block mb-1">
-                  Avg Kitchen Ticket Time
+                  Kitchen Ticket
                 </span>
-                <div className="flex items-baseline gap-1.5">
-                  <p className="text-2xl sm:text-3xl font-black text-stone-900 tracking-tight">
+                <div className="flex items-baseline gap-1">
+                  <p className="text-xl sm:text-3xl font-black text-stone-900 tracking-tight">
                     {operational.avgKitchenMinutes}
                   </p>
-                  <span className="text-xs font-bold text-stone-400 uppercase">minutes</span>
+                  <span className="text-[10px] sm:text-xs font-bold text-stone-400 uppercase">mins</span>
                 </div>
               </div>
-              <div className="w-10 h-10 rounded-2xl bg-orange-50 text-orange-600 flex items-center justify-center border border-orange-100">
-                <Clock size={20} />
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-orange-50 text-orange-600 flex items-center justify-center border border-orange-100 shrink-0">
+                <Clock size={17} />
               </div>
             </div>
 
-            <div className="pt-3 border-t border-stone-100 flex items-center justify-between text-xs font-bold">
-              <span className="text-stone-500">
-                {operational.avgKitchenMinutes > 0 ? "Waiter submit → Plated ready" : "No active orders in prep"}
+            <div className="pt-2.5 sm:pt-3 border-t border-stone-100 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px] sm:text-xs font-bold">
+              <span className="text-stone-500 truncate">
+                {operational.avgKitchenMinutes > 0 ? "Submit → Ready" : "No active orders"}
               </span>
               <span
-                className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md border ${
+                className={`self-start text-[9px] sm:text-[10px] font-black uppercase px-1.5 sm:px-2 py-0.5 rounded-md border whitespace-nowrap ${
                   operational.avgKitchenMinutes === 0
                     ? "bg-stone-100 text-stone-500 border-stone-200"
                     : operational.avgKitchenMinutes > 20
@@ -1123,57 +1124,57 @@ export default function OverviewMetrics({ onNavigateTab }: OverviewMetricsProps)
                 }`}
               >
                 {operational.avgKitchenMinutes === 0
-                  ? "Idle Kitchen"
+                  ? "Idle"
                   : operational.avgKitchenMinutes > 20
                   ? "High Load"
-                  : "Optimal Speed"}
+                  : "Optimal"}
               </span>
             </div>
           </div>
 
           {/* Card 5B: Average Table Turnaround */}
-          <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-2xs flex flex-col justify-between">
-            <div className="flex justify-between items-start">
-              <div>
+          <div className="bg-white p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl border border-stone-200/80 shadow-2xs flex flex-col justify-between gap-2">
+            <div className="flex justify-between items-start gap-1">
+              <div className="min-w-0">
                 <span className="text-[10px] font-black uppercase tracking-widest text-stone-400 block mb-1">
-                  Avg Table Turnaround
+                  Table Turnaround
                 </span>
-                <div className="flex items-baseline gap-1.5">
-                  <p className="text-2xl sm:text-3xl font-black text-stone-900 tracking-tight">
+                <div className="flex items-baseline gap-1">
+                  <p className="text-xl sm:text-3xl font-black text-stone-900 tracking-tight">
                     {operational.avgTurnaroundMinutes}
                   </p>
-                  <span className="text-xs font-bold text-stone-400 uppercase">minutes</span>
+                  <span className="text-[10px] sm:text-xs font-bold text-stone-400 uppercase">mins</span>
                 </div>
               </div>
-              <div className="w-10 h-10 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center border border-purple-100">
-                <Users size={20} />
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center border border-purple-100 shrink-0">
+                <Users size={17} />
               </div>
             </div>
 
-            <div className="pt-3 border-t border-stone-100 flex items-center justify-between text-xs font-bold">
-              <span className="text-stone-500">
+            <div className="pt-2.5 sm:pt-3 border-t border-stone-100 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px] sm:text-xs font-bold">
+              <span className="text-stone-500 truncate">
                 {operational.completedSessionCount && operational.completedSessionCount > 0
-                  ? `${operational.completedSessionCount} dine-in sessions completed`
-                  : "Seating scan → Final checkout"}
+                  ? `${operational.completedSessionCount} sessions`
+                  : "Scan → Checkout"}
               </span>
               <span
-                className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md border ${
+                className={`self-start text-[9px] sm:text-[10px] font-black uppercase px-1.5 sm:px-2 py-0.5 rounded-md border whitespace-nowrap ${
                   operational.avgTurnaroundMinutes === 0
                     ? "bg-stone-100 text-stone-500 border-stone-200"
                     : "bg-purple-50 text-purple-700 border-purple-200"
                 }`}
               >
                 {operational.avgTurnaroundMinutes === 0
-                  ? "No Sessions Yet"
+                  ? "No Data"
                   : operational.avgTurnaroundMinutes <= 35
-                  ? "⚡ Fast Turnover"
-                  : "~1.6 turns/shift"}
+                  ? "⚡ Fast"
+                  : "~1.6 turns"}
               </span>
             </div>
           </div>
 
           {/* Card 5C: Takeaway vs. Dine-in Split */}
-          <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-2xs space-y-3">
+          <div className="col-span-2 md:col-span-1 bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-stone-200/80 shadow-2xs space-y-3">
             <div>
               <span className="text-[10px] font-black uppercase tracking-widest text-stone-400 block mb-1">
                 Takeaway vs. Dine-in Split

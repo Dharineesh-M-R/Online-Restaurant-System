@@ -240,30 +240,30 @@ export default function GuestFeedback() {
   };
 
   return (
-    <div className="space-y-6 font-sans">
+    <div className="space-y-4 sm:space-y-6 font-sans">
       
       {/* Top Header & Actions Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-3xl border border-stone-200/80 shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-stone-200/80 shadow-xs">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-800 border border-orange-200">
               Customer Experience Hub
             </span>
-            <span className="text-xs text-stone-400 font-bold">• Unified Standee & Bill Reviews</span>
+            <span className="text-[11px] sm:text-xs text-stone-400 font-bold">• Standee & Bill Reviews</span>
           </div>
-          <h2 className="text-xl font-black text-stone-900 tracking-tight mt-1">
+          <h2 className="text-lg sm:text-xl font-black text-stone-900 tracking-tight mt-1">
             Guest Feedback & Ratings Intelligence
           </h2>
-          <p className="text-xs text-stone-500 font-medium">
+          <p className="hidden sm:block text-xs text-stone-500 font-medium">
             Monitor real-time diner sentiment, food quality, staff service, and resolve critical table feedback.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
           {/* Refresh Button */}
           <button
             onClick={fetchFeedback}
-            className="p-2.5 rounded-2xl border border-stone-200 text-stone-600 hover:bg-stone-50 transition cursor-pointer"
+            className="w-10 h-10 shrink-0 flex items-center justify-center rounded-xl sm:rounded-2xl border border-stone-200 text-stone-600 hover:bg-stone-50 transition cursor-pointer"
             title="Refresh Feed"
           >
             <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
@@ -272,7 +272,7 @@ export default function GuestFeedback() {
           {/* Standalone Feedback QR Generator Modal Trigger */}
           <button
             onClick={() => setShowQrModal(true)}
-            className="flex items-center gap-2 px-4 py-2.5 bg-orange-600 hover:bg-orange-700 text-white rounded-2xl text-xs font-black shadow-xs shadow-orange-600/25 transition cursor-pointer"
+            className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 bg-orange-600 hover:bg-orange-700 text-white rounded-xl sm:rounded-2xl text-xs font-black shadow-xs shadow-orange-600/25 transition cursor-pointer"
           >
             <QrCode size={16} />
             <span>Feedback QR Code</span>
@@ -281,32 +281,32 @@ export default function GuestFeedback() {
       </div>
 
       {/* Top KPI Cards Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3.5">
         
         {/* Overall Rating Card */}
-        <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-xs col-span-2 lg:col-span-1">
-          <div className="flex items-center justify-between mb-2">
+        <div className="bg-white p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl border border-stone-200/80 shadow-xs">
+          <div className="flex items-center justify-between mb-1.5 sm:mb-2">
             <span className="text-[10px] font-black uppercase tracking-wider text-stone-400">
               Overall Score
             </span>
             <div className="w-7 h-7 rounded-xl bg-amber-50 text-amber-500 flex items-center justify-center">
-              <Star size={15} fill="currentColor" />
+              <Star size={14} fill="currentColor" />
             </div>
           </div>
           <div className="flex items-baseline gap-1.5">
-            <span className="text-3xl font-black text-stone-900">
+            <span className="text-2xl sm:text-3xl font-black text-stone-900">
               {kpis.avgOverall > 0 ? kpis.avgOverall : "—"}
             </span>
             <span className="text-xs font-bold text-stone-400">/ 5.0</span>
           </div>
           <p className="text-[10px] text-stone-400 font-medium mt-1">
-            Based on {kpis.totalCount} {kpis.totalCount === 1 ? "review" : "reviews"}
+            {kpis.totalCount} {kpis.totalCount === 1 ? "review" : "reviews"}
           </p>
         </div>
 
         {/* Food Score */}
-        <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-xs">
-          <div className="flex items-center justify-between mb-2">
+        <div className="bg-white p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl border border-stone-200/80 shadow-xs">
+          <div className="flex items-center justify-between mb-1.5 sm:mb-2">
             <span className="text-[10px] font-black uppercase tracking-wider text-stone-400">
               Food & Taste
             </span>
@@ -315,17 +315,17 @@ export default function GuestFeedback() {
             </div>
           </div>
           <div className="flex items-baseline gap-1.5">
-            <span className="text-3xl font-black text-orange-600">
+            <span className="text-2xl sm:text-3xl font-black text-orange-600">
               {kpis.avgFood > 0 ? kpis.avgFood : "—"}
             </span>
             <span className="text-xs font-bold text-stone-400">★</span>
           </div>
-          <p className="text-[10px] text-stone-400 font-medium mt-1">Kitchen quality rating</p>
+          <p className="text-[10px] text-stone-400 font-medium mt-1">Kitchen quality</p>
         </div>
 
         {/* Service Score */}
-        <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-xs">
-          <div className="flex items-center justify-between mb-2">
+        <div className="bg-white p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl border border-stone-200/80 shadow-xs">
+          <div className="flex items-center justify-between mb-1.5 sm:mb-2">
             <span className="text-[10px] font-black uppercase tracking-wider text-stone-400">
               Staff Service
             </span>
@@ -334,17 +334,17 @@ export default function GuestFeedback() {
             </div>
           </div>
           <div className="flex items-baseline gap-1.5">
-            <span className="text-3xl font-black text-rose-600">
+            <span className="text-2xl sm:text-3xl font-black text-rose-600">
               {kpis.avgService > 0 ? kpis.avgService : "—"}
             </span>
             <span className="text-xs font-bold text-stone-400">★</span>
           </div>
-          <p className="text-[10px] text-stone-400 font-medium mt-1">Waiter & speed rating</p>
+          <p className="text-[10px] text-stone-400 font-medium mt-1">Waiter & speed</p>
         </div>
 
         {/* Ambience Score */}
-        <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-xs">
-          <div className="flex items-center justify-between mb-2">
+        <div className="bg-white p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl border border-stone-200/80 shadow-xs">
+          <div className="flex items-center justify-between mb-1.5 sm:mb-2">
             <span className="text-[10px] font-black uppercase tracking-wider text-stone-400">
               Vibe & Ambience
             </span>
@@ -353,21 +353,21 @@ export default function GuestFeedback() {
             </div>
           </div>
           <div className="flex items-baseline gap-1.5">
-            <span className="text-3xl font-black text-purple-600">
+            <span className="text-2xl sm:text-3xl font-black text-purple-600">
               {kpis.avgAmbience > 0 ? kpis.avgAmbience : "—"}
             </span>
             <span className="text-xs font-bold text-stone-400">★</span>
           </div>
-          <p className="text-[10px] text-stone-400 font-medium mt-1">Environment & comfort</p>
+          <p className="text-[10px] text-stone-400 font-medium mt-1">Environment</p>
         </div>
 
         {/* Needs Attention Alert Card */}
-        <div className={`p-5 rounded-3xl border shadow-xs transition-all ${
+        <div className={`col-span-2 lg:col-span-1 p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl border shadow-xs transition-all ${
           kpis.unresolvedLowCount > 0
             ? "bg-rose-50/70 border-rose-200"
             : "bg-white border-stone-200/80"
         }`}>
-          <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center justify-between mb-1.5 sm:mb-2">
             <span className={`text-[10px] font-black uppercase tracking-wider ${
               kpis.unresolvedLowCount > 0 ? "text-rose-700" : "text-stone-400"
             }`}>
@@ -380,7 +380,7 @@ export default function GuestFeedback() {
             </div>
           </div>
           <div className="flex items-baseline gap-1.5">
-            <span className={`text-3xl font-black ${
+            <span className={`text-2xl sm:text-3xl font-black ${
               kpis.unresolvedLowCount > 0 ? "text-rose-700" : "text-stone-400"
             }`}>
               {kpis.unresolvedLowCount}
@@ -397,22 +397,22 @@ export default function GuestFeedback() {
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="bg-white p-4 rounded-3xl border border-stone-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="bg-white p-3.5 sm:p-4 rounded-2xl sm:rounded-3xl border border-stone-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3">
         
         {/* Search */}
-        <div className="relative flex-1 max-w-sm">
+        <div className="relative w-full md:flex-1 md:max-w-sm">
           <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400" />
           <input
             type="text"
             placeholder="Search name, phone, table #, comment, waiter..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 bg-stone-50 border border-stone-200 rounded-2xl text-xs font-medium focus:bg-white focus:border-orange-500 outline-none transition"
+            className="w-full pl-9 pr-3 py-2.5 bg-stone-50 border border-stone-200 rounded-2xl text-xs font-medium focus:bg-white focus:border-orange-500 outline-none transition"
           />
         </div>
 
         {/* Filters Row */}
-        <div className="flex items-center gap-2 flex-wrap text-xs">
+        <div className="grid grid-cols-3 sm:flex items-center gap-1.5 sm:gap-2 flex-wrap text-xs">
           
           {/* Rating Filter */}
           <select
@@ -644,12 +644,11 @@ export default function GuestFeedback() {
         )}
       </div>
 
-      {/* ========================================================================= */}
-      {/* MODAL: FEEDBACK QR CODE GENERATOR */}
+      {/* MODAL: FEEDBACK QR CODE GENERATOR (Mobile Bottom Sheet) */}
       {/* ========================================================================= */}
       {showQrModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/60 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white w-full max-w-md rounded-3xl p-6 shadow-2xl border border-stone-200 animate-in zoom-in-95">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-stone-950/60 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 max-h-[92dvh] overflow-y-auto shadow-2xl border border-stone-200 animate-in slide-in-from-bottom-6 sm:zoom-in-95">
             
             {/* Modal Header */}
             <div className="flex justify-between items-center mb-4 pb-2 border-b border-stone-100">
