@@ -1174,12 +1174,12 @@ export default function StaffRoster() {
   // ==========================================
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-16 font-sans">
+    <div className="space-y-4 sm:space-y-6 max-w-7xl mx-auto pb-12 sm:pb-16 font-sans">
       
       {/* Toast Alert */}
       {toast && (
         <div
-          className={`fixed bottom-6 right-6 z-50 px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 text-xs font-bold transition-all border ${
+          className={`fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-6 sm:right-6 z-50 px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 text-xs font-bold transition-all border ${
             toast.type === "error"
               ? "bg-rose-900 text-white border-rose-800"
               : toast.type === "info"
@@ -1193,28 +1193,28 @@ export default function StaffRoster() {
       )}
 
       {/* Top Header Card */}
-      <div className="bg-white p-5 rounded-3xl border border-stone-200/80 shadow-xs flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-md bg-stone-900 text-white text-[10px] font-black uppercase tracking-wider">
-              Management Portal
+      <div className="bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-stone-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="px-2 py-0.5 rounded-md bg-stone-900 text-white text-[10px] font-black uppercase tracking-wider">
+              Management
             </span>
             <span className="text-xs font-bold text-stone-400">
               Staff Roster & Scheduling Hub
             </span>
           </div>
-          <h2 className="text-xl font-black text-stone-900 tracking-tight mt-1">
-            Attendance, Khata & Monthly Payroll Desk
+          <h2 className="text-lg sm:text-xl font-black text-stone-900 tracking-tight mt-1">
+            Attendance, Khata & Monthly Payroll
           </h2>
-          <p className="text-xs text-stone-500 font-medium">
+          <p className="hidden sm:block text-xs text-stone-500 font-medium">
             Live punch clock, paper-sheet manual logging, mid-month advances (Khata), mixed wage models & automated settlement.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
           <button
             onClick={() => setShowAddStaffModal(true)}
-            className="flex items-center gap-1.5 px-4 py-2.5 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs font-black shadow-xs shadow-orange-600/20 transition cursor-pointer"
+            className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-2.5 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs font-black shadow-xs shadow-orange-600/20 transition cursor-pointer"
           >
             <Plus size={15} />
             <span>Add Team Member</span>
@@ -1223,13 +1223,13 @@ export default function StaffRoster() {
       </div>
 
       {/* Navigation Sub-Tabs Bar */}
-      <div className="flex items-center gap-2 border-b border-stone-200 pb-2 overflow-x-auto">
+      <div className="flex items-center gap-2 border-b border-stone-200 pb-2 overflow-x-auto no-scrollbar">
         {[
           { id: "today", label: "Today's Desk", icon: Clock },
           { id: "register", label: "Monthly Register", icon: Calendar },
-          { id: "khata", label: `Khata Advances (₹${unsettledTotal.toLocaleString()})`, icon: CreditCard },
-          { id: "payroll", label: "Monthly Settlement & Wage Config", icon: FileSpreadsheet },
-          { id: "team", label: "Team & Credentials", icon: Users },
+          { id: "khata", label: `Khata (₹${unsettledTotal.toLocaleString()})`, icon: CreditCard },
+          { id: "payroll", label: "Payroll & Wages", icon: FileSpreadsheet },
+          { id: "team", label: "Team & PINs", icon: Users },
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -1237,7 +1237,7 @@ export default function StaffRoster() {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id as any)}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-black transition cursor-pointer whitespace-nowrap ${
+              className={`flex items-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-2xl text-xs font-black transition cursor-pointer whitespace-nowrap shrink-0 ${
                 isActive
                   ? "bg-stone-900 text-white shadow-xs"
                   : "bg-white text-stone-600 border border-stone-200/80 hover:bg-stone-50 hover:text-stone-900"
@@ -1296,28 +1296,235 @@ export default function StaffRoster() {
             </div>
           )}
 
-          {/* Today's Desk Table */}
+          {/* Today's Desk Mobile Cards + Desktop Table */}
           <div className="bg-white rounded-2xl border border-stone-200/80 shadow-xs overflow-hidden">
-            <div className="p-5 border-b border-stone-100 flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <h3 className="text-base font-black text-stone-900 flex items-center gap-2">
-                  <span>Daily Punch & Paper Sheet Desk</span>
-                  <span className="text-xs text-stone-400 font-mono">({todayDate})</span>
+            <div className="p-4 sm:p-5 border-b border-stone-100 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="text-sm sm:text-base font-black text-stone-900 flex items-center gap-2 flex-wrap">
+                  <span>Daily Punch Desk</span>
+                  <span className="text-[11px] text-stone-400 font-mono">({todayDate})</span>
                 </h3>
-                <p className="text-xs text-stone-500 font-medium mt-0.5">
+                <p className="hidden sm:block text-xs text-stone-500 font-medium mt-0.5">
                   1-Click live punch or manual sheet entries. Half-day status and overtime are computed automatically.
                 </p>
               </div>
               <button
                 onClick={fetchTodayDesk}
-                className="p-2 rounded-xl border border-stone-200 text-stone-600 hover:bg-stone-50 transition cursor-pointer"
+                className="w-9 h-9 shrink-0 flex items-center justify-center rounded-xl border border-stone-200 text-stone-600 hover:bg-stone-50 transition cursor-pointer"
                 title="Refresh"
               >
                 <RefreshCw size={14} className={loadingToday ? "animate-spin" : ""} />
               </button>
             </div>
 
-            <div className="overflow-x-auto">
+            {/* Mobile Cards (< md) */}
+            <div className="md:hidden divide-y divide-stone-100">
+              {todayAttendance.map((row) => {
+                const isClockedIn = Boolean(row.clockIn && !row.clockOut);
+                const isClockedOut = Boolean(row.clockIn && row.clockOut);
+                const isOnBreak = Boolean(row.isOnBreak);
+
+                return (
+                  <div key={row.staff.id} className="p-3.5 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-9 h-9 rounded-xl bg-stone-900 text-white font-black text-xs flex items-center justify-center shrink-0">
+                          {row.staff.name.slice(0, 2).toUpperCase()}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-black text-stone-900 text-xs truncate">{row.staff.name}</p>
+                          <p className="text-[10px] font-bold text-stone-400 truncate">
+                            {row.staff.employee_id} • <span className="capitalize">{row.staff.role}</span> • <span className="uppercase">{row.staff.wage_type}</span>
+                          </p>
+                        </div>
+                      </div>
+
+                      {isOnBreak ? (
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-amber-100 text-amber-900 border border-amber-300 shrink-0">
+                          On Break
+                        </span>
+                      ) : isClockedIn ? (
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
+                          Working
+                        </span>
+                      ) : row.status === "half_day" ? (
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-amber-100 text-amber-800 shrink-0">
+                          Half Day
+                        </span>
+                      ) : row.status === "weekly_off" ? (
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-purple-100 text-purple-800 shrink-0">
+                          Weekly Off
+                        </span>
+                      ) : row.status === "absent" ? (
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-rose-100 text-rose-800 shrink-0">
+                          Absent
+                        </span>
+                      ) : isClockedOut ? (
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-stone-100 text-stone-700 shrink-0">
+                          Present
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-stone-50 text-stone-400 border border-stone-200 shrink-0">
+                          Not In
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-1.5 bg-stone-50 rounded-xl p-2 text-center border border-stone-100">
+                      <div>
+                        <span className="text-[9px] font-black uppercase text-stone-400 block">In</span>
+                        <span className="text-[11px] font-mono font-black text-stone-800">
+                          {row.clockIn ? formatTime12h(row.clockIn) : "—"}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[9px] font-black uppercase text-stone-400 block">Break</span>
+                        <span className="text-[11px] font-mono font-bold text-stone-700">
+                          {isOnBreak ? `Since ${formatTime12h(row.breakStart)}` : `${row.breakHours || 0}h`}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[9px] font-black uppercase text-stone-400 block">Out / Net</span>
+                        <span className="text-[11px] font-mono font-black text-stone-800">
+                          {row.clockOut ? formatTime12h(row.clockOut) : `${row.workedHours}h`}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {!row.clockIn && (
+                        <>
+                          <button
+                            onClick={() => handleLiveClockIn(row.staff.id)}
+                            className="flex-1 min-w-[100px] py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[11px] font-black transition flex items-center justify-center gap-1"
+                          >
+                            <LogIn size={13} />
+                            <span>Clock In</span>
+                          </button>
+                          <button
+                            onClick={() =>
+                              setPunchModal({
+                                isOpen: true,
+                                staffId: row.staff.id,
+                                staffName: row.staff.name,
+                                action: "clock_in",
+                                workDate: todayDate,
+                                defaultTime: "09:00",
+                                notes: "",
+                              })
+                            }
+                            className="px-3 py-2 bg-stone-100 text-stone-700 rounded-xl text-[11px] font-bold"
+                          >
+                            Manual In
+                          </button>
+                          <button
+                            onClick={() => handleQuickStatusToday(row.staff.id, "weekly_off")}
+                            className="px-2.5 py-2 bg-purple-50 text-purple-700 rounded-xl text-[11px] font-black"
+                          >
+                            Off
+                          </button>
+                        </>
+                      )}
+
+                      {isOnBreak && (
+                        <>
+                          <button
+                            onClick={() => handleLiveBreakEnd(row.staff.id)}
+                            className="flex-1 py-2 bg-emerald-600 text-white rounded-xl text-[11px] font-black flex items-center justify-center gap-1"
+                          >
+                            <Play size={13} />
+                            <span>Resume</span>
+                          </button>
+                          <button
+                            onClick={() =>
+                              setPunchModal({
+                                isOpen: true,
+                                staffId: row.staff.id,
+                                staffName: row.staff.name,
+                                action: "break_end",
+                                workDate: todayDate,
+                                defaultTime: "17:00",
+                                notes: "",
+                              })
+                            }
+                            className="px-2.5 py-2 bg-stone-100 text-stone-700 rounded-xl text-[11px] font-bold"
+                          >
+                            Manual
+                          </button>
+                          <button
+                            onClick={() => handleLiveClockOut(row.staff.id)}
+                            className="px-3 py-2 bg-stone-900 text-white rounded-xl text-[11px] font-black flex items-center gap-1"
+                          >
+                            <LogOut size={13} />
+                            <span>Out</span>
+                          </button>
+                        </>
+                      )}
+
+                      {isClockedIn && !isOnBreak && (
+                        <>
+                          <button
+                            onClick={() => handleLiveBreakStart(row.staff.id)}
+                            className="flex-1 py-2 bg-amber-500 text-white rounded-xl text-[11px] font-black flex items-center justify-center gap-1"
+                          >
+                            <Coffee size={13} />
+                            <span>Break</span>
+                          </button>
+                          <button
+                            onClick={() => handleLiveClockOut(row.staff.id)}
+                            className="flex-1 py-2 bg-stone-900 text-white rounded-xl text-[11px] font-black flex items-center justify-center gap-1"
+                          >
+                            <LogOut size={13} />
+                            <span>Clock Out</span>
+                          </button>
+                          <button
+                            onClick={() =>
+                              setPunchModal({
+                                isOpen: true,
+                                staffId: row.staff.id,
+                                staffName: row.staff.name,
+                                action: "clock_out",
+                                workDate: todayDate,
+                                defaultTime: "22:00",
+                                breakHours: row.staff.default_break_hours ?? 2,
+                                deductDefaultBreak: true,
+                                notes: "",
+                              })
+                            }
+                            className="px-2.5 py-2 bg-stone-100 text-stone-700 rounded-xl text-[11px] font-bold"
+                          >
+                            Sheet
+                          </button>
+                        </>
+                      )}
+
+                      {isClockedOut && (
+                        <button
+                          onClick={() =>
+                            setPunchModal({
+                              isOpen: true,
+                              staffId: row.staff.id,
+                              staffName: row.staff.name,
+                              action: "clock_out",
+                              workDate: todayDate,
+                              defaultTime: toLocalTimeInputValue(row.clockOut) || "22:00",
+                              breakHours: row.breakHours ?? (row.staff.default_break_hours ?? 2),
+                              deductDefaultBreak: (row.breakHours ?? 0) > 0,
+                              notes: row.notes,
+                            })
+                          }
+                          className="w-full py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl text-[11px] font-black"
+                        >
+                          Edit Punch Time
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-stone-50/80 border-b border-stone-100 text-[10px] font-black text-stone-400 uppercase tracking-wider">
@@ -1674,17 +1881,18 @@ export default function StaffRoster() {
       {/* ========================================================================= */}
       {activeTab === "register" && (
         <div className="space-y-4">
-          <div className="bg-white p-4 rounded-2xl border border-stone-200/80 shadow-xs flex flex-wrap items-center justify-between gap-4">
+          {/* Editable Register Toolbar */}
+          <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-stone-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             
             {/* Date Navigator */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center justify-between sm:justify-start gap-2">
               <button
                 onClick={() => {
                   const d = new Date(registerDate);
                   d.setDate(d.getDate() - 1);
                   setRegisterDate(d.toISOString().split("T")[0]);
                 }}
-                className="p-2 rounded-xl border border-stone-200 hover:bg-stone-50 cursor-pointer"
+                className="w-9 h-9 flex items-center justify-center rounded-xl border border-stone-200 hover:bg-stone-50 cursor-pointer"
                 title="Previous Day"
               >
                 <ChevronLeft size={16} />
@@ -1706,7 +1914,7 @@ export default function StaffRoster() {
                   d.setDate(d.getDate() + 1);
                   setRegisterDate(d.toISOString().split("T")[0]);
                 }}
-                className="p-2 rounded-xl border border-stone-200 hover:bg-stone-50 cursor-pointer"
+                className="w-9 h-9 flex items-center justify-center rounded-xl border border-stone-200 hover:bg-stone-50 cursor-pointer"
                 title="Next Day"
               >
                 <ChevronRight size={16} />
@@ -1714,20 +1922,137 @@ export default function StaffRoster() {
             </div>
 
             {/* Search */}
-            <div className="relative w-64">
+            <div className="relative w-full sm:w-64">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
               <input
                 type="text"
                 placeholder="Search staff..."
                 value={registerSearch}
                 onChange={(e) => setRegisterSearch(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 bg-stone-50 border border-stone-200 rounded-xl text-xs font-bold outline-none focus:bg-white"
+                className="w-full pl-8 pr-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs font-bold outline-none focus:bg-white"
               />
             </div>
           </div>
 
-          {/* Editable Register Table */}
-          <div className="bg-white rounded-2xl border border-stone-200/80 shadow-xs overflow-hidden">
+          {/* Mobile Register Cards (< md) */}
+          <div className="md:hidden space-y-2.5">
+            {registerAttendance
+              .filter((r) => r.staff.name.toLowerCase().includes(registerSearch.toLowerCase()))
+              .map((row) => {
+                const edit = editingRows[row.staff.id] || {
+                  status: row.status,
+                  clockIn: toLocalTimeInputValue(row.clockIn),
+                  clockOut: toLocalTimeInputValue(row.clockOut),
+                  breakHours: row.breakHours ?? 0,
+                  workedHours: row.workedHours,
+                  notes: row.notes || "",
+                };
+
+                return (
+                  <div
+                    key={row.staff.id}
+                    className="bg-white rounded-2xl border border-stone-200/80 p-3.5 shadow-xs space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-black text-stone-900 text-xs truncate">{row.staff.name}</p>
+                        <p className="text-[10px] font-mono text-stone-400">
+                          {row.staff.employee_id} • {row.workedHours}h logged
+                        </p>
+                      </div>
+                      <select
+                        value={edit.status}
+                        onChange={(e) =>
+                          setEditingRows((prev) => ({
+                            ...prev,
+                            [row.staff.id]: { ...edit, status: e.target.value as any },
+                          }))
+                        }
+                        className="px-2.5 py-1.5 bg-stone-50 border border-stone-200 rounded-xl text-xs font-black text-stone-800"
+                      >
+                        <option value="present">Present</option>
+                        <option value="half_day">Half Day</option>
+                        <option value="weekly_off">Weekly Off</option>
+                        <option value="paid_leave">Paid Leave</option>
+                        <option value="absent">Absent</option>
+                      </select>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <label className="text-[9px] font-black uppercase text-stone-400 block mb-0.5">Clock In</label>
+                        <input
+                          type="time"
+                          value={edit.clockIn}
+                          onChange={(e) =>
+                            setEditingRows((prev) => ({
+                              ...prev,
+                              [row.staff.id]: { ...edit, clockIn: e.target.value },
+                            }))
+                          }
+                          className="w-full px-2 py-1.5 bg-stone-50 border border-stone-200 rounded-lg text-[11px] font-mono font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[9px] font-black uppercase text-stone-400 block mb-0.5">Clock Out</label>
+                        <input
+                          type="time"
+                          value={edit.clockOut}
+                          onChange={(e) =>
+                            setEditingRows((prev) => ({
+                              ...prev,
+                              [row.staff.id]: { ...edit, clockOut: e.target.value },
+                            }))
+                          }
+                          className="w-full px-2 py-1.5 bg-stone-50 border border-stone-200 rounded-lg text-[11px] font-mono font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[9px] font-black uppercase text-stone-400 block mb-0.5">Break (h)</label>
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="0"
+                          value={edit.breakHours ?? 0}
+                          onChange={(e) =>
+                            setEditingRows((prev) => ({
+                              ...prev,
+                              [row.staff.id]: { ...edit, breakHours: Number(e.target.value) },
+                            }))
+                          }
+                          className="w-full px-2 py-1.5 bg-stone-50 border border-stone-200 rounded-lg text-[11px] font-mono font-bold"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        placeholder="Notes..."
+                        value={edit.notes}
+                        onChange={(e) =>
+                          setEditingRows((prev) => ({
+                            ...prev,
+                            [row.staff.id]: { ...edit, notes: e.target.value },
+                          }))
+                        }
+                        className="flex-1 px-2.5 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs"
+                      />
+                      <button
+                        onClick={() => handleSaveRegisterRow(row.staff.id)}
+                        className="px-3.5 py-2 rounded-xl bg-stone-900 hover:bg-black text-white text-xs font-black flex items-center gap-1 shrink-0"
+                      >
+                        <Save size={13} />
+                        <span>Save</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+
+          {/* Desktop Editable Register Table (md+) */}
+          <div className="hidden md:block bg-white rounded-2xl border border-stone-200/80 shadow-xs overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
@@ -1888,39 +2213,39 @@ export default function StaffRoster() {
         <div className="space-y-6">
           
           {/* Top KPI Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="bg-white p-5 rounded-2xl border border-stone-200/80 shadow-xs">
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-4">
+            <div className="bg-white p-3.5 sm:p-5 rounded-2xl border border-stone-200/80 shadow-xs">
               <span className="text-[10px] font-black uppercase text-stone-400 tracking-wider">
-                Total Unsettled Khata
+                Unsettled Khata
               </span>
-              <p className="text-2xl font-black text-rose-600 mt-1">
+              <p className="text-xl sm:text-2xl font-black text-rose-600 mt-1">
                 ₹{unsettledTotal.toLocaleString()}
               </p>
-              <p className="text-[10px] text-stone-400 font-bold mt-0.5">
+              <p className="hidden sm:block text-[10px] text-stone-400 font-bold mt-0.5">
                 Automatically deducted on month-end settlement
               </p>
             </div>
 
-            <div className="bg-white p-5 rounded-2xl border border-stone-200/80 shadow-xs">
+            <div className="bg-white p-3.5 sm:p-5 rounded-2xl border border-stone-200/80 shadow-xs">
               <span className="text-[10px] font-black uppercase text-stone-400 tracking-wider">
                 Active Borrowers
               </span>
-              <p className="text-2xl font-black text-stone-900 mt-1">
-                {staffKhataSummary.length} Employees
+              <p className="text-xl sm:text-2xl font-black text-stone-900 mt-1">
+                {staffKhataSummary.length} <span className="text-xs font-bold text-stone-400">Staff</span>
               </p>
-              <p className="text-[10px] text-stone-400 font-bold mt-0.5">
+              <p className="hidden sm:block text-[10px] text-stone-400 font-bold mt-0.5">
                 Have mid-month advances pending deduction
               </p>
             </div>
 
-            <div className="bg-white p-5 rounded-2xl border border-stone-200/80 shadow-xs">
+            <div className="col-span-2 md:col-span-1 bg-white p-3.5 sm:p-5 rounded-2xl border border-stone-200/80 shadow-xs">
               <span className="text-[10px] font-black uppercase text-stone-400 tracking-wider">
                 Total Advances Logged
               </span>
-              <p className="text-2xl font-black text-stone-900 mt-1">
+              <p className="text-xl sm:text-2xl font-black text-stone-900 mt-1">
                 {advancesList.length} Transactions
               </p>
-              <p className="text-[10px] text-stone-400 font-bold mt-0.5">
+              <p className="hidden sm:block text-[10px] text-stone-400 font-bold mt-0.5">
                 Across current and past pay cycles
               </p>
             </div>
@@ -2052,7 +2377,43 @@ export default function StaffRoster() {
                 </select>
               </div>
 
-              <div className="overflow-x-auto flex-1">
+              {/* Mobile Khata Advances List (< md) */}
+              <div className="md:hidden divide-y divide-stone-100">
+                {filteredAdvances.length === 0 ? (
+                  <p className="py-8 text-center text-stone-400 text-xs font-medium">No advances found.</p>
+                ) : (
+                  filteredAdvances.map((adv) => (
+                    <div key={adv.id} className="p-3.5 space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="font-black text-stone-900 text-xs">{adv.staff?.name || "Staff"}</p>
+                          <p className="text-[10px] font-mono text-stone-400">{adv.advance_date} • <span className="uppercase">{adv.payment_method}</span></p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-black text-rose-600 text-sm">₹{adv.amount.toLocaleString()}</span>
+                          {!adv.is_settled && (
+                            <button
+                              onClick={() => handleDeleteAdvance(adv.id, adv.amount)}
+                              className="p-1.5 rounded-lg bg-rose-50 text-rose-600"
+                              aria-label="Delete advance"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-stone-500 truncate">{adv.notes || "No notes"}</span>
+                        <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase shrink-0 ${adv.is_settled ? "bg-stone-100 text-stone-600" : "bg-rose-50 text-rose-700 border border-rose-200"}`}>
+                          {adv.is_settled ? "Settled" : "Unsettled"}
+                        </span>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto flex-1">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-stone-50/80 border-b border-stone-100 text-[10px] font-black text-stone-400 uppercase tracking-wider">
@@ -2216,7 +2577,142 @@ export default function StaffRoster() {
                 </p>
               </div>
 
-              <div className="overflow-x-auto">
+              {/* Mobile Wage & Cutoff Cards (< md) */}
+              <div className="md:hidden divide-y divide-stone-100">
+                {staffConfigs.map((staff) => {
+                  const edit = editingStaffConfig[staff.id] || staff;
+                  const hasChanges = Boolean(editingStaffConfig[staff.id]);
+
+                  return (
+                    <div key={staff.id} className="p-3.5 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <p className="font-black text-stone-900 text-xs">{staff.name}</p>
+                          <p className="font-mono text-[10px] text-stone-400 uppercase">
+                            {staff.employee_id} • {staff.role}
+                          </p>
+                        </div>
+                        <select
+                          value={edit.wage_type}
+                          onChange={(e) =>
+                            setEditingStaffConfig((prev) => ({
+                              ...prev,
+                              [staff.id]: { ...edit, wage_type: e.target.value as any },
+                            }))
+                          }
+                          className="px-2.5 py-1.5 bg-stone-50 border border-stone-200 rounded-xl text-xs font-black capitalize"
+                        >
+                          <option value="monthly">Monthly</option>
+                          <option value="daily">Daily</option>
+                          <option value="hourly">Hourly</option>
+                        </select>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2">
+                        <div>
+                          <label className="text-[9px] font-black uppercase text-stone-400 block mb-0.5">Rate (₹)</label>
+                          <input
+                            type="number"
+                            value={edit.base_rate}
+                            onChange={(e) =>
+                              setEditingStaffConfig((prev) => ({
+                                ...prev,
+                                [staff.id]: { ...edit, base_rate: Number(e.target.value) },
+                              }))
+                            }
+                            className="w-full px-2 py-1.5 bg-stone-50 border border-stone-200 rounded-lg text-xs font-bold text-stone-900"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[9px] font-black uppercase text-stone-400 block mb-0.5">Shift (h)</label>
+                          <input
+                            type="number"
+                            value={edit.standard_shift_hours}
+                            onChange={(e) =>
+                              setEditingStaffConfig((prev) => ({
+                                ...prev,
+                                [staff.id]: { ...edit, standard_shift_hours: Number(e.target.value) },
+                              }))
+                            }
+                            className="w-full px-2 py-1.5 bg-stone-50 border border-stone-200 rounded-lg text-xs font-bold text-stone-900"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[9px] font-black uppercase text-stone-400 block mb-0.5">Break (h)</label>
+                          <input
+                            type="number"
+                            step="0.5"
+                            min="0"
+                            value={edit.default_break_hours ?? staff.default_break_hours ?? 2}
+                            onChange={(e) =>
+                              setEditingStaffConfig((prev) => ({
+                                ...prev,
+                                [staff.id]: { ...edit, default_break_hours: Number(e.target.value) },
+                              }))
+                            }
+                            className="w-full px-2 py-1.5 bg-stone-50 border border-stone-200 rounded-lg text-xs font-bold text-stone-900"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[9px] font-black uppercase text-stone-400 block mb-0.5">Cutoff (h)</label>
+                          <input
+                            type="number"
+                            value={edit.half_day_cutoff_hours}
+                            onChange={(e) =>
+                              setEditingStaffConfig((prev) => ({
+                                ...prev,
+                                [staff.id]: { ...edit, half_day_cutoff_hours: Number(e.target.value) },
+                              }))
+                            }
+                            className="w-full px-2 py-1.5 bg-stone-50 border border-stone-200 rounded-lg text-xs font-bold text-stone-900"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[9px] font-black uppercase text-stone-400 block mb-0.5">OT (₹/h)</label>
+                          <input
+                            type="number"
+                            value={edit.overtime_hourly_rate}
+                            onChange={(e) =>
+                              setEditingStaffConfig((prev) => ({
+                                ...prev,
+                                [staff.id]: { ...edit, overtime_hourly_rate: Number(e.target.value) },
+                              }))
+                            }
+                            className="w-full px-2 py-1.5 bg-stone-50 border border-stone-200 rounded-lg text-xs font-bold text-stone-900"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[9px] font-black uppercase text-stone-400 block mb-0.5">Offs/Mo</label>
+                          <input
+                            type="number"
+                            value={edit.paid_weekly_offs_per_month}
+                            onChange={(e) =>
+                              setEditingStaffConfig((prev) => ({
+                                ...prev,
+                                [staff.id]: { ...edit, paid_weekly_offs_per_month: Number(e.target.value) },
+                              }))
+                            }
+                            className="w-full px-2 py-1.5 bg-stone-50 border border-stone-200 rounded-lg text-xs font-bold text-stone-900"
+                          />
+                        </div>
+                      </div>
+
+                      {hasChanges && (
+                        <button
+                          onClick={() => handleSaveStaffConfig(staff.id)}
+                          disabled={savingConfigId === staff.id}
+                          className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black shadow-2xs transition flex items-center justify-center gap-1.5"
+                        >
+                          <Save size={13} />
+                          <span>Save Wage Config</span>
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-stone-50/80 border-b border-stone-100 text-[10px] font-black text-stone-400 uppercase tracking-wider">
@@ -2405,8 +2901,87 @@ export default function StaffRoster() {
                 </div>
               </div>
 
-              {/* Settlement Table */}
-              <div className="bg-white rounded-2xl border border-stone-200/80 shadow-xs overflow-hidden">
+              {/* Mobile Settlement Cards (< md) */}
+              <div className="md:hidden space-y-2.5">
+                {payrollData.map((row) => {
+                  const isPaid = row.settlementStatus === "paid";
+
+                  return (
+                    <div
+                      key={row.staff.id}
+                      className="bg-white rounded-2xl border border-stone-200/80 p-3.5 shadow-xs space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="font-black text-stone-900 text-xs">{row.staff.name}</p>
+                          <p className="font-mono text-[10px] text-stone-400">
+                            {row.staff.employee_id} • {row.staff.role}
+                          </p>
+                        </div>
+                        <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-stone-100 text-stone-700 shrink-0">
+                          {row.wageType}: ₹{row.baseRate}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-1.5 bg-stone-50 rounded-xl p-2 text-center border border-stone-100">
+                        <div>
+                          <span className="text-[9px] font-black uppercase text-stone-400 block">Attendance</span>
+                          <span className="text-[11px] font-bold text-stone-800">{row.daysPresent}P / {row.halfDays}H</span>
+                        </div>
+                        <div>
+                          <span className="text-[9px] font-black uppercase text-stone-400 block">Gross / OT</span>
+                          <span className="text-[11px] font-black text-stone-900">
+                            ₹{row.grossWage.toLocaleString()}
+                            {row.overtimeHours > 0 ? ` (+₹${row.overtimePay})` : ""}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[9px] font-black uppercase text-stone-400 block">Khata</span>
+                          <span className="text-[11px] font-black text-rose-600">
+                            {row.khataDeducted > 0 ? `-₹${row.khataDeducted.toLocaleString()}` : "₹0"}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="pt-2 border-t border-stone-100 flex items-center justify-between gap-2">
+                        <div>
+                          <span className="text-[9px] font-black uppercase text-stone-400 block">Net Payable</span>
+                          <span className="text-base font-black text-emerald-600">
+                            ₹{row.netPayable.toLocaleString()}
+                          </span>
+                        </div>
+
+                        {isPaid ? (
+                          <span className="px-3 py-1.5 rounded-xl text-[10px] font-black uppercase bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1">
+                            <Check size={12} />
+                            <span>Paid ({row.paymentMethod})</span>
+                          </span>
+                        ) : (
+                          <button
+                            onClick={() =>
+                              setSettleModal({
+                                isOpen: true,
+                                row,
+                                bonusAmount: row.bonusAmount || 0,
+                                otherDeductions: row.otherDeductions || 0,
+                                paymentMethod: "cash",
+                                notes: "",
+                                isSubmitting: false,
+                              })
+                            }
+                            className="px-4 py-2 bg-stone-900 hover:bg-black text-white rounded-xl text-xs font-black shadow-xs transition cursor-pointer"
+                          >
+                            Settle & Pay
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Settlement Table (md+) */}
+              <div className="hidden md:block bg-white rounded-2xl border border-stone-200/80 shadow-xs overflow-hidden">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
@@ -2531,10 +3106,10 @@ export default function StaffRoster() {
         <div className="space-y-4">
           
           {/* Top Controls: Search, Filters, Stats & Add */}
-          <div className="bg-white p-4 rounded-2xl border border-stone-200/80 shadow-xs flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-3">
+          <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-stone-200/80 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-3 w-full lg:w-auto">
               {/* Search Input */}
-              <div className="relative w-72">
+              <div className="relative col-span-2 sm:w-72">
                 <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
                 <input
                   type="text"
@@ -2571,30 +3146,130 @@ export default function StaffRoster() {
             </div>
 
             {/* Quick Stats Badges & Add Button */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="px-3 py-1.5 rounded-xl bg-stone-100 text-stone-700 text-xs font-black">
-                Total: {staffConfigs.length}
-              </span>
-              <span className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-black">
-                Active: {staffConfigs.filter((s) => s.is_active !== false).length}
-              </span>
-              {staffConfigs.filter((s) => s.is_active === false).length > 0 && (
-                <span className="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-black">
-                  Inactive: {staffConfigs.filter((s) => s.is_active === false).length}
+            <div className="flex items-center gap-2 flex-wrap justify-between sm:justify-start">
+              <div className="flex items-center gap-1.5">
+                <span className="px-2.5 py-1 rounded-xl bg-stone-100 text-stone-700 text-[11px] font-black">
+                  Total: {staffConfigs.length}
                 </span>
-              )}
+                <span className="px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-black">
+                  Active: {staffConfigs.filter((s) => s.is_active !== false).length}
+                </span>
+              </div>
               <button
                 onClick={() => setShowAddStaffModal(true)}
                 className="flex items-center gap-1.5 px-3.5 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs font-black shadow-xs shadow-orange-600/20 transition cursor-pointer"
               >
                 <Plus size={14} />
-                <span>Add Team Member</span>
+                <span>Add Staff</span>
               </button>
             </div>
           </div>
 
-          {/* Directory Table */}
-          <div className="bg-white rounded-2xl border border-stone-200/80 shadow-xs overflow-hidden">
+          {/* Mobile Team Directory Cards (< md) */}
+          <div className="md:hidden space-y-2.5">
+            {filteredTeamMembers.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-stone-200/80 p-8 text-center text-stone-400 text-xs font-bold">
+                No team members matching your criteria.
+              </div>
+            ) : (
+              filteredTeamMembers.map((staff) => {
+                const isPinVisible = Boolean(revealedPins[staff.id]);
+                const isActive = staff.is_active !== false;
+
+                return (
+                  <div
+                    key={staff.id}
+                    className={`bg-white rounded-2xl border border-stone-200/80 p-3.5 shadow-xs space-y-2.5 ${
+                      !isActive ? "opacity-65" : ""
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                          className={`w-9 h-9 rounded-xl text-white font-black text-xs flex items-center justify-center shrink-0 ${
+                            !isActive
+                              ? "bg-stone-400"
+                              : staff.role === "manager"
+                              ? "bg-blue-600"
+                              : staff.role === "kitchen"
+                              ? "bg-amber-600"
+                              : staff.role === "billing"
+                              ? "bg-purple-600"
+                              : "bg-stone-900"
+                          }`}
+                        >
+                          {(staff.name || "ST").slice(0, 2).toUpperCase()}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-black text-stone-900 text-xs truncate">{staff.name || "Staff Member"}</p>
+                          <p className="text-[10px] text-stone-500 font-mono">
+                            {staff.employee_id || "—"} • <span className="capitalize font-sans font-bold">{staff.role}</span>
+                          </p>
+                        </div>
+                      </div>
+
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase shrink-0 ${
+                          isActive
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                            : "bg-stone-100 text-stone-500 border border-stone-200"
+                        }`}
+                      >
+                        {isActive ? "Active" : "Disabled"}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 bg-stone-50 px-3 py-2 rounded-xl border border-stone-100 text-xs">
+                      <div>
+                        <span className="text-[9px] font-black uppercase text-stone-400 block">Wage</span>
+                        <span className="font-bold text-stone-800 capitalize text-[11px]">
+                          {staff.wage_type} • ₹{staff.base_rate?.toLocaleString()}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[10px] font-bold text-stone-400">PIN:</span>
+                        <span className="font-mono text-xs font-black px-2 py-0.5 rounded bg-white border border-stone-200 tracking-widest">
+                          {isPinVisible ? (staff.pin || "0000") : "••••"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => togglePinVisibility(staff.id)}
+                          className="p-1 text-stone-500"
+                          aria-label="Toggle PIN"
+                        >
+                          {isPinVisible ? <EyeOff size={14} /> : <Eye size={14} />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => handleOpenEditStaff(staff)}
+                        className="flex-1 py-2 bg-stone-900 hover:bg-black text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1"
+                      >
+                        <Edit3 size={12} />
+                        <span>Edit & PIN</span>
+                      </button>
+                      <button
+                        onClick={() => handleToggleStaffActive(staff)}
+                        className={`px-3 py-2 rounded-xl text-xs font-black border ${
+                          isActive
+                            ? "border-rose-200 text-rose-700 bg-rose-50"
+                            : "border-emerald-200 text-emerald-700 bg-emerald-50"
+                        }`}
+                      >
+                        {isActive ? "Deactivate" : "Activate"}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Desktop Directory Table (md+) */}
+          <div className="hidden md:block bg-white rounded-2xl border border-stone-200/80 shadow-xs overflow-hidden">
             <div className="p-4 border-b border-stone-100 flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-black text-stone-900 flex items-center gap-2">
@@ -2799,12 +3474,11 @@ export default function StaffRoster() {
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* MODAL: MANUAL PUNCH (Today's Desk: In, Out, Break Start, Break End) */}
+      {/* MODAL: MANUAL PUNCH (Mobile Bottom Sheet) */}
       {/* ========================================================================= */}
       {punchModal.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/60 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white w-full max-w-md rounded-3xl p-6 shadow-2xl border border-stone-200 animate-in zoom-in-95">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-stone-950/60 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 max-h-[92dvh] overflow-y-auto shadow-2xl border border-stone-200 animate-in slide-in-from-bottom-6 sm:zoom-in-95">
             <div className="flex justify-between items-center mb-4 pb-2 border-b border-stone-100">
               <h3 className="text-sm font-black text-stone-900">
                 {punchModal.action === "clock_in"
@@ -2949,12 +3623,11 @@ export default function StaffRoster() {
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* MODAL: SETTLE PAYROLL WAGE */}
+      {/* MODAL: SETTLE PAYROLL WAGE (Mobile Bottom Sheet) */}
       {/* ========================================================================= */}
       {settleModal.isOpen && settleModal.row && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/60 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white w-full max-w-lg rounded-3xl p-6 shadow-2xl border border-stone-200 animate-in zoom-in-95">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-stone-950/60 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 max-h-[92dvh] overflow-y-auto shadow-2xl border border-stone-200 animate-in slide-in-from-bottom-6 sm:zoom-in-95">
             <div className="flex justify-between items-center mb-4 pb-2 border-b border-stone-100">
               <h3 className="text-base font-black text-stone-900">
                 Settle Monthly Wage: {settleModal.row.staff.name}
@@ -3089,12 +3762,11 @@ export default function StaffRoster() {
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* MODAL: ADD NEW STAFF MEMBER */}
+      {/* MODAL: ADD NEW STAFF MEMBER (Mobile Bottom Sheet) */}
       {/* ========================================================================= */}
       {showAddStaffModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/60 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white w-full max-w-lg rounded-3xl p-6 shadow-2xl border border-stone-200 animate-in zoom-in-95">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-stone-950/60 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 max-h-[92dvh] overflow-y-auto shadow-2xl border border-stone-200 animate-in slide-in-from-bottom-6 sm:zoom-in-95">
             <div className="flex justify-between items-center mb-4 pb-2 border-b border-stone-100">
               <h3 className="text-base font-black text-stone-900">
                 Onboard New Team Member
@@ -3163,7 +3835,7 @@ export default function StaffRoster() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <div>
                   <label className="text-[10px] font-black uppercase text-stone-400 block mb-1">Shift (Hrs)</label>
                   <input
@@ -3250,12 +3922,11 @@ export default function StaffRoster() {
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* MODAL: EDIT STAFF PROFILE & CREDENTIALS */}
+      {/* MODAL: EDIT STAFF PROFILE & CREDENTIALS (Mobile Bottom Sheet) */}
       {/* ========================================================================= */}
       {editStaffModal.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/60 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white w-full max-w-lg rounded-3xl p-6 shadow-2xl border border-stone-200 animate-in zoom-in-95">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-stone-950/60 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 max-h-[92dvh] overflow-y-auto shadow-2xl border border-stone-200 animate-in slide-in-from-bottom-6 sm:zoom-in-95">
             <div className="flex justify-between items-center mb-4 pb-2 border-b border-stone-100">
               <h3 className="text-base font-black text-stone-900 flex items-center gap-2">
                 <Key size={18} className="text-orange-600" />

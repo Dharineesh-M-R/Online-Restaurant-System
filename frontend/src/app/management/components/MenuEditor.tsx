@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { getApiUrl } from "@/lib/utils";
+import { PollGuard } from "@/lib/pollGuard";
 import {
   Search,
   ChevronDown,
@@ -107,6 +108,7 @@ export default function MenuEditor() {
   const [imageUploadError, setImageUploadError] = useState<string | null>(null);
 
   const apiUrl = getApiUrl();
+  const menuGuardRef = useRef(new PollGuard());
 
   // QR URL Generator
   const currentOrigin =
@@ -141,18 +143,23 @@ export default function MenuEditor() {
     }
   };
 
-  const fetchData = async () => {
+  const fetchData = async (force = false) => {
+    const token = menuGuardRef.current.beginPoll(force);
+    if (token === null) return;
     try {
       const [menuRes, catRes] = await Promise.all([
-        fetch(`${apiUrl}/management/menu`),
-        fetch(`${apiUrl}/management/categories`),
+        fetch(`${apiUrl}/management/menu`, { cache: "no-store" }),
+        fetch(`${apiUrl}/management/categories`, { cache: "no-store" }),
       ]);
-      if (menuRes.ok) {
-        const data = await menuRes.json();
-        setMenuItems(data.items || []);
+      const menuData = menuRes.ok ? await menuRes.json() : null;
+      const catData = catRes.ok ? await catRes.json() : null;
+      if (!menuGuardRef.current.shouldApply(token, force)) return;
+
+      if (menuData) {
+        setMenuItems(menuData.items || []);
       }
-      if (catRes.ok) {
-        const cats = (await catRes.json()).categories || [];
+      if (catData) {
+        const cats = catData.categories || [];
         setCategories(cats);
         if (cats.length > 0 && !menuForm.category_id) {
           setMenuForm((prev) => ({ ...prev, category_id: cats[0].id }));
@@ -166,37 +173,50 @@ export default function MenuEditor() {
   };
 
   useEffect(() => {
-    fetchData();
-    const interval = setInterval(fetchData, 4000);
+    fetchData(true);
+    const interval = setInterval(() => fetchData(false), 4000);
     return () => clearInterval(interval);
   }, [apiUrl]);
 
   const toggleStock = async (id: string, currentStatus: boolean) => {
+    menuGuardRef.current.beginMutation();
     setMenuItems((prev) =>
       prev.map((item) =>
         item.id === id ? { ...item, is_available: !currentStatus } : item
       )
     );
     try {
-      await fetch(`${apiUrl}/management/menu/${id}`, {
+      const res = await fetch(`${apiUrl}/management/menu/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ is_available: !currentStatus }),
       });
+      if (!res.ok) throw new Error("Failed to update stock");
     } catch (err) {
       console.error("Failed to update stock", err);
-      fetchData();
+      setMenuItems((prev) =>
+        prev.map((item) =>
+          item.id === id ? { ...item, is_available: currentStatus } : item
+        )
+      );
+    } finally {
+      menuGuardRef.current.endMutation(500);
     }
   };
 
   const deleteMenuItem = async (id: string) => {
     if (!confirm("Are you sure you want to permanently delete this menu item?")) return;
+    const previousItems = menuItems;
+    menuGuardRef.current.beginMutation();
     setMenuItems((prev) => prev.filter((item) => item.id !== id));
     try {
-      await fetch(`${apiUrl}/management/menu/${id}`, { method: "DELETE" });
+      const res = await fetch(`${apiUrl}/management/menu/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Failed to delete menu item");
     } catch (err) {
       console.error("Failed to delete", err);
-      fetchData();
+      setMenuItems(previousItems);
+    } finally {
+      menuGuardRef.current.endMutation(500);
     }
   };
 
@@ -252,6 +272,7 @@ export default function MenuEditor() {
     const targetIndex = direction === "up" ? index - 1 : index + 1;
     if (targetIndex < 0 || targetIndex >= categories.length) return;
 
+    const previousCategories = categories;
     const reordered = [...categories];
     const [moved] = reordered.splice(index, 1);
     reordered.splice(targetIndex, 0, moved);
@@ -261,17 +282,21 @@ export default function MenuEditor() {
       display_order: idx + 1,
     }));
 
+    menuGuardRef.current.beginMutation();
     setCategories(reordered.map((cat, idx) => ({ ...cat, display_order: idx + 1 })));
 
     try {
-      await fetch(`${apiUrl}/management/categories/reorder`, {
+      const res = await fetch(`${apiUrl}/management/categories/reorder`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ orders: payload }),
       });
+      if (!res.ok) throw new Error("Failed to reorder categories");
     } catch (err) {
       console.error("Failed to reorder categories", err);
-      fetchData();
+      setCategories(previousCategories);
+    } finally {
+      menuGuardRef.current.endMutation(500);
     }
   };
 
@@ -280,6 +305,7 @@ export default function MenuEditor() {
     if (!newCategoryName.trim()) return;
     setCategoryActionLoading(true);
     setCategoryError(null);
+    menuGuardRef.current.beginMutation();
     try {
       const res = await fetch(`${apiUrl}/management/categories`, {
         method: "POST",
@@ -296,12 +322,18 @@ export default function MenuEditor() {
     } catch (err) {
       setCategoryError("Failed to add category");
     } finally {
+      menuGuardRef.current.endMutation(500);
       setCategoryActionLoading(false);
     }
   };
 
   const handleRenameCategory = async (id: string, name: string) => {
     if (!name.trim()) return;
+    const previousCategories = categories;
+    menuGuardRef.current.beginMutation();
+    setCategories((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, name: name.trim() } : c))
+    );
     try {
       const res = await fetch(`${apiUrl}/management/categories/${id}`, {
         method: "PATCH",
@@ -309,19 +341,22 @@ export default function MenuEditor() {
         body: JSON.stringify({ name: name.trim() }),
       });
       if (res.ok) {
-        setCategories((prev) =>
-          prev.map((c) => (c.id === id ? { ...c, name: name.trim() } : c))
-        );
         setEditingCategory(null);
+      } else {
+        setCategories(previousCategories);
       }
     } catch (err) {
       console.error("Rename failed", err);
+      setCategories(previousCategories);
+    } finally {
+      menuGuardRef.current.endMutation(500);
     }
   };
 
   const handleDeleteCategory = async (id: string, name: string) => {
     if (!confirm(`Are you sure you want to delete category "${name}"?`)) return;
     setCategoryError(null);
+    menuGuardRef.current.beginMutation();
     try {
       const res = await fetch(`${apiUrl}/management/categories/${id}`, {
         method: "DELETE",
@@ -334,6 +369,8 @@ export default function MenuEditor() {
       }
     } catch (err) {
       setCategoryError("Failed to delete category");
+    } finally {
+      menuGuardRef.current.endMutation(500);
     }
   };
 
@@ -394,6 +431,7 @@ export default function MenuEditor() {
       ? `${apiUrl}/management/menu/${editingItem.id}`
       : `${apiUrl}/management/menu`;
 
+    menuGuardRef.current.beginMutation();
     try {
       const parsedVariants = menuForm.hasVariants
         ? menuForm.variants
@@ -442,6 +480,8 @@ export default function MenuEditor() {
     } catch (err) {
       console.error("Failed to save menu item", err);
       alert("Failed to save menu item");
+    } finally {
+      menuGuardRef.current.endMutation(500);
     }
   };
 
@@ -554,14 +594,14 @@ export default function MenuEditor() {
         </div>
 
         {/* Center: Dietary Segmented Filter */}
-        <div className="flex items-center gap-1 bg-stone-100 p-1 rounded-2xl shrink-0">
+        <div className="flex items-center gap-1 bg-stone-100 p-1 rounded-2xl w-full xl:w-auto overflow-x-auto no-scrollbar shrink-0">
           {(["All", "veg", "non_veg", "egg"] as const).map((mode) => {
             const isSelected = dietaryFilter === mode;
             return (
               <button
                 key={mode}
                 onClick={() => setDietaryFilter(mode)}
-                className={`px-3 py-1.5 rounded-xl font-bold text-xs transition cursor-pointer flex items-center gap-1.5 ${
+                className={`px-3 py-1.5 rounded-xl font-bold text-xs transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                   isSelected
                     ? "bg-white text-stone-900 shadow-2xs font-black"
                     : "text-stone-500 hover:text-stone-800"
@@ -585,11 +625,11 @@ export default function MenuEditor() {
         </div>
 
         {/* Right: Category Filter + Manage Categories + QR + Add Dish */}
-        <div className="flex flex-wrap items-center gap-2 w-full xl:w-auto justify-end">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full xl:w-auto justify-end">
           {/* Category Dropdown Filter */}
-          <div className="relative">
+          <div className="relative col-span-2 sm:col-span-1">
             <select
-              className="appearance-none bg-stone-50 border border-stone-200 text-stone-800 py-2.5 pl-3.5 pr-8 rounded-2xl text-xs font-black outline-none focus:border-orange-500 cursor-pointer"
+              className="w-full appearance-none bg-stone-50 border border-stone-200 text-stone-800 py-2.5 pl-3.5 pr-8 rounded-2xl text-xs font-black outline-none focus:border-orange-500 cursor-pointer"
               value={menuCategoryFilter}
               onChange={(e) => setMenuCategoryFilter(e.target.value)}
             >
@@ -612,27 +652,27 @@ export default function MenuEditor() {
               setCategoryError(null);
               setIsCategoriesModalOpen(true);
             }}
-            className="bg-white border border-stone-200 hover:bg-stone-50 text-stone-800 px-3.5 py-2.5 rounded-2xl font-black text-xs uppercase tracking-wider flex items-center gap-1.5 transition active:scale-95 shadow-2xs cursor-pointer"
+            className="bg-white border border-stone-200 hover:bg-stone-50 text-stone-800 px-3.5 py-2.5 rounded-2xl font-black text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition active:scale-95 shadow-2xs cursor-pointer"
             title="Create, rename, reorder, or delete categories"
           >
             <Layers size={15} className="text-orange-600" />
-            <span className="hidden sm:inline">Categories</span>
+            <span>Categories</span>
           </button>
 
           {/* View-Only Menu QR Trigger */}
           <button
             onClick={() => setShowQrModal(true)}
-            className="bg-white border border-stone-200 hover:bg-stone-50 text-stone-800 px-3.5 py-2.5 rounded-2xl font-black text-xs uppercase tracking-wider flex items-center gap-1.5 transition active:scale-95 shadow-2xs cursor-pointer"
+            className="bg-white border border-stone-200 hover:bg-stone-50 text-stone-800 px-3.5 py-2.5 rounded-2xl font-black text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition active:scale-95 shadow-2xs cursor-pointer"
             title="Generate printable public menu QR code"
           >
             <QrCode size={15} className="text-orange-600" />
-            <span className="hidden sm:inline">QR Standee</span>
+            <span>QR Standee</span>
           </button>
 
           {/* Add Dish Button */}
           <button
             onClick={openAddModal}
-            className="bg-orange-600 hover:bg-orange-700 text-white px-4 py-2.5 rounded-2xl font-black text-xs uppercase tracking-wider flex items-center gap-1.5 transition active:scale-95 shadow-md shadow-orange-600/20 cursor-pointer"
+            className="col-span-2 sm:col-span-1 bg-orange-600 hover:bg-orange-700 text-white px-4 py-2.5 rounded-2xl font-black text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition active:scale-95 shadow-md shadow-orange-600/20 cursor-pointer"
           >
             <Plus size={16} strokeWidth={3} />
             <span>Add Dish</span>
@@ -641,8 +681,133 @@ export default function MenuEditor() {
 
       </div>
 
-      {/* Catalog Table */}
-      <div className="bg-white rounded-3xl border border-stone-200/80 shadow-2xs overflow-hidden">
+      {/* Mobile Dish Cards List (< md) */}
+      <div className="md:hidden space-y-2.5">
+        <div className="flex items-center justify-between px-1">
+          <span className="text-[11px] font-black uppercase tracking-wider text-stone-400">
+            {displayMenu.length} {displayMenu.length === 1 ? "Dish" : "Dishes"}
+          </span>
+          <button
+            type="button"
+            onClick={toggleAvailabilitySort}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white border border-stone-200 text-[11px] font-black text-stone-700 shadow-2xs"
+          >
+            <ArrowUpDown size={12} className="text-orange-600" />
+            <span>
+              {availabilitySort === "unavailable_first"
+                ? "Unavailable First"
+                : availabilitySort === "available_first"
+                ? "In Stock First"
+                : "Sort Stock"}
+            </span>
+          </button>
+        </div>
+
+        {displayMenu.length === 0 ? (
+          <div className="bg-white rounded-2xl border border-stone-200/80 p-8 text-center text-stone-400 text-xs font-bold">
+            No dishes found matching filters.
+          </div>
+        ) : (
+          displayMenu.map((item) => {
+            const hasVariants = Array.isArray(item.variants) && item.variants.length > 0;
+            const minPrice = hasVariants
+              ? Math.min(...item.variants!.map((v) => Number(v.price) || 0))
+              : item.price;
+            const maxPrice = hasVariants
+              ? Math.max(...item.variants!.map((v) => Number(v.price) || 0))
+              : item.price;
+
+            return (
+              <div
+                key={item.id}
+                className="bg-white rounded-2xl border border-stone-200/80 p-3.5 shadow-2xs space-y-2.5"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="w-12 h-12 rounded-xl bg-stone-100 border border-stone-200 overflow-hidden shrink-0 flex items-center justify-center text-stone-400">
+                    {item.image_url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={item.image_url}
+                        alt={item.name}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <UtensilsCrossed size={18} />
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      {getDietaryBadge(item.dietary_type)}
+                      <h4 className="font-black text-stone-900 text-sm truncate leading-tight">
+                        {item.name}
+                      </h4>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                      <span className="bg-stone-100 text-stone-700 font-bold px-2 py-0.5 rounded-md text-[10px]">
+                        {item.category_name}
+                      </span>
+                      <span className="text-[10px] font-black text-stone-900">
+                        {hasVariants ? `₹${minPrice}–₹${maxPrice}` : `₹${item.price}`}
+                      </span>
+                      {hasVariants && (
+                        <span className="text-[9px] font-black uppercase text-orange-600 bg-orange-50 px-1.5 py-0.5 rounded">
+                          {item.variants!.length} Sizes
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-stone-100 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => toggleStock(item.id, item.is_available)}
+                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors cursor-pointer ${
+                        item.is_available ? "bg-emerald-500" : "bg-stone-300"
+                      }`}
+                      title="Toggle availability"
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                          item.is_available ? "translate-x-6" : "translate-x-1"
+                        }`}
+                      />
+                    </button>
+                    <span
+                      className={`text-[10px] font-black uppercase tracking-wider ${
+                        item.is_available ? "text-emerald-700" : "text-stone-400"
+                      }`}
+                    >
+                      {item.is_available ? "In Stock" : "Unavailable"}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => openEditModal(item)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-800 rounded-xl text-[11px] font-black transition cursor-pointer"
+                    >
+                      <Edit size={13} />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      onClick={() => deleteMenuItem(item.id)}
+                      className="p-2 text-rose-500 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-xl transition cursor-pointer"
+                      aria-label={`Delete ${item.name}`}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Desktop Catalog Table (md+) */}
+      <div className="hidden md:block bg-white rounded-3xl border border-stone-200/80 shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
@@ -818,14 +983,13 @@ export default function MenuEditor() {
         </div>
       </div>
 
-      {/* ========================================================================= */}
-      {/* MODAL 1: ADD / EDIT DISH WITH VARIANTS, DIETARY & DUAL IMAGE INPUT */}
+      {/* MODAL 1: ADD / EDIT DISH (Full-height mobile sheet) */}
       {/* ========================================================================= */}
       {isMenuModalOpen && (
-        <div className="fixed inset-0 bg-stone-950/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl w-full max-w-lg shadow-2xl border border-stone-200 overflow-hidden animate-in zoom-in-95 duration-200 my-8">
+        <div className="fixed inset-0 bg-stone-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center z-50 p-0 sm:p-4">
+          <div className="bg-white w-full h-[100dvh] sm:h-auto sm:max-h-[90vh] sm:max-w-lg rounded-none sm:rounded-3xl shadow-2xl border-0 sm:border sm:border-stone-200 overflow-hidden animate-in slide-in-from-bottom-6 sm:zoom-in-95 duration-200 flex flex-col">
             
-            <div className="p-5 border-b border-stone-100 flex justify-between items-center bg-[#faf9f6]">
+            <div className="shrink-0 p-4 sm:p-5 border-b border-stone-100 flex justify-between items-center bg-[#faf9f6]">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center font-black">
                   <UtensilsCrossed size={16} />
@@ -836,13 +1000,14 @@ export default function MenuEditor() {
               </div>
               <button
                 onClick={() => setIsMenuModalOpen(false)}
-                className="p-1 rounded-full text-stone-400 hover:text-stone-800 transition cursor-pointer"
+                className="w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-500 hover:text-stone-800 flex items-center justify-center transition cursor-pointer"
               >
-                <X size={20} />
+                <X size={18} />
               </button>
             </div>
 
-            <form onSubmit={handleSaveMenu} className="p-5 space-y-4 max-h-[80vh] overflow-y-auto">
+            <form onSubmit={handleSaveMenu} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+              <div className="p-4 sm:p-5 space-y-4 flex-1 overflow-y-auto">
               
               {/* Dish Title */}
               <div>
@@ -1182,9 +1347,10 @@ export default function MenuEditor() {
                   </div>
                 )}
               </div>
+              </div>
 
-              {/* Action Buttons */}
-              <div className="pt-2 flex gap-2">
+              {/* Sticky Footer Action Buttons */}
+              <div className="shrink-0 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-5 border-t border-stone-200 bg-[#faf9f6] flex gap-2">
                 <button
                   type="button"
                   onClick={() => setIsMenuModalOpen(false)}
@@ -1207,11 +1373,11 @@ export default function MenuEditor() {
       )}
 
       {/* ========================================================================= */}
-      {/* MODAL 2: MANAGE CATEGORIES (REORDER, RENAME, CREATE, DELETE) */}
+      {/* MODAL 2: MANAGE CATEGORIES (Mobile Bottom Sheet) */}
       {/* ========================================================================= */}
       {isCategoriesModalOpen && (
-        <div className="fixed inset-0 bg-stone-950/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl w-full max-w-lg shadow-2xl border border-stone-200 overflow-hidden animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 bg-stone-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center z-50 p-0 sm:p-4">
+          <div className="bg-white rounded-t-3xl sm:rounded-3xl w-full sm:max-w-lg max-h-[92dvh] flex flex-col shadow-2xl border border-stone-200 overflow-hidden animate-in slide-in-from-bottom-6 sm:zoom-in-95 duration-200">
             
             {/* Modal Header */}
             <div className="p-5 border-b border-stone-100 flex justify-between items-center bg-[#faf9f6]">
@@ -1236,7 +1402,7 @@ export default function MenuEditor() {
               </button>
             </div>
 
-            <div className="p-5 space-y-4">
+            <div className="p-4 sm:p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 space-y-4 overflow-y-auto flex-1">
               
               {/* Add New Category Input */}
               <form onSubmit={handleAddCategory} className="flex gap-2">
@@ -1377,12 +1543,11 @@ export default function MenuEditor() {
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* MODAL 3: VIEW-ONLY PUBLIC MENU QR CODE GENERATOR */}
+      {/* MODAL 3: VIEW-ONLY PUBLIC MENU QR (Mobile Bottom Sheet) */}
       {/* ========================================================================= */}
       {showQrModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/60 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white w-full max-w-md rounded-3xl p-6 shadow-2xl border border-stone-200 animate-in zoom-in-95">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-stone-950/60 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 max-h-[92dvh] overflow-y-auto shadow-2xl border border-stone-200 animate-in slide-in-from-bottom-6 sm:zoom-in-95">
             
             {/* Modal Header */}
             <div className="flex justify-between items-center mb-4 pb-2 border-b border-stone-100">

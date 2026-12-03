@@ -534,37 +534,105 @@ router.patch("/attend-table", async (req, res) => {
 
 // 7. Explicitly assign/claim a table by a waiter
 router.patch("/assign-waiter", async (req, res) => {
-  const { tableNumber, waiterId } = req.body;
+  const { tableNumber, waiterId: rawWaiterId, employeeId, sessionId } = req.body;
+
+  if (!tableNumber && !sessionId) {
+    return res.status(400).json({ error: "tableNumber or sessionId is required" });
+  }
 
   try {
-    const { error } = await supabase
-      .from("table_sessions")
-      .update({ assigned_waiter_id: waiterId || null })
-      .eq("table_number", tableNumber)
-      .neq("status", "completed")
-      .neq("status", "cancelled");
-
-    if (error) throw error;
-
-    // Also update order if session exists
-    const { data: session } = await supabase
-      .from("table_sessions")
-      .select("session_id")
-      .eq("table_number", tableNumber)
-      .neq("status", "completed")
-      .neq("status", "cancelled")
-      .maybeSingle();
-
-    if (session && waiterId) {
-      try {
-        await supabase
-          .from("orders")
-          .update({ waiter_id: waiterId })
-          .eq("session_id", session.session_id);
-      } catch (oErr) {}
+    let waiterId = rawWaiterId || null;
+    if (!waiterId && employeeId) {
+      const { data: staffLookup } = await supabase
+        .from("staff")
+        .select("id")
+        .eq("employee_id", employeeId)
+        .maybeSingle();
+      if (staffLookup?.id) {
+        waiterId = staffLookup.id;
+      }
     }
 
-    res.json({ success: true, message: waiterId ? "Table assigned to you" : "Table unassigned" });
+    let targetSessionId = sessionId || null;
+
+    if (!targetSessionId) {
+      const { data: activeSession } = await supabase
+        .from("table_sessions")
+        .select("session_id")
+        .eq("table_number", Number(tableNumber))
+        .neq("status", "completed")
+        .neq("status", "cancelled")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      targetSessionId = activeSession?.session_id || null;
+    }
+
+    if (!targetSessionId) {
+      // Vacant table claimed before first order: create an active session and mark table occupied
+      if (!waiterId) {
+        return res.json({ success: true, sessionId: null, assignedWaiter: null, message: "Table is vacant" });
+      }
+      const newSessionId = `sess_${Date.now()}_w${tableNumber}`;
+      const { error: insertErr } = await supabase
+        .from("table_sessions")
+        .insert([{
+          session_id: newSessionId,
+          table_number: Number(tableNumber),
+          assigned_waiter_id: waiterId,
+          status: "active",
+          cart_items: [],
+          tab_name: "Main",
+        }]);
+
+      if (insertErr) throw insertErr;
+      targetSessionId = newSessionId;
+
+      await supabase
+        .from("tables")
+        .update({ status: "occupied" })
+        .eq("table_number", Number(tableNumber));
+    } else {
+      const { error } = await supabase
+        .from("table_sessions")
+        .update({ assigned_waiter_id: waiterId || null })
+        .eq("session_id", targetSessionId);
+
+      if (error) throw error;
+
+      if (waiterId) {
+        try {
+          await supabase
+            .from("orders")
+            .update({ waiter_id: waiterId })
+            .eq("session_id", targetSessionId);
+        } catch (oErr) {}
+      }
+    }
+
+    let assignedWaiter = null;
+    if (waiterId) {
+      const { data: staffRow } = await supabase
+        .from("staff")
+        .select("id, name, employee_id")
+        .eq("id", waiterId)
+        .maybeSingle();
+      if (staffRow) {
+        assignedWaiter = {
+          id: staffRow.id,
+          name: staffRow.name,
+          employeeId: staffRow.employee_id,
+        };
+      }
+    }
+
+    res.json({
+      success: true,
+      sessionId: targetSessionId,
+      assignedWaiter,
+      message: waiterId ? "Table assigned to you" : "Table unassigned",
+    });
   } catch (err) {
     console.error("Assign Waiter Error:", err);
     res.status(500).json({ error: "Failed to assign waiter to table" });
@@ -705,7 +773,11 @@ router.post("/create-sub-tab", async (req, res) => {
 
 // 10. Waiter manually places an order on behalf of the customer (Mini-POS Fast-Entry)
 router.post("/place-order", async (req, res) => {
-  const { tableNumber, sessionId: passedSessionId, waiterId, items } = req.body;
+  const { tableNumber, sessionId: passedSessionId, waiterId, items, customer_phone, customerPhone } = req.body;
+  const rawIncomingPhone = customer_phone ?? customerPhone;
+  const incomingPhone = typeof rawIncomingPhone === "string" && rawIncomingPhone.trim() !== ""
+    ? rawIncomingPhone.trim()
+    : null;
 
   if (!tableNumber || !items || !Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ error: "tableNumber and items are required" });
@@ -717,7 +789,7 @@ router.post("/place-order", async (req, res) => {
     if (passedSessionId) {
       const { data: s } = await supabase
         .from("table_sessions")
-        .select("session_id")
+        .select("session_id, customer_phone")
         .eq("session_id", passedSessionId)
         .neq("status", "completed")
         .neq("status", "cancelled")
@@ -728,7 +800,7 @@ router.post("/place-order", async (req, res) => {
     if (!session) {
       const { data: activeSession } = await supabase
         .from("table_sessions")
-        .select("session_id")
+        .select("session_id, customer_phone")
         .eq("table_number", Number(tableNumber))
         .neq("status", "completed")
         .neq("status", "cancelled")
@@ -748,10 +820,11 @@ router.post("/place-order", async (req, res) => {
           assigned_waiter_id: waiterId || null,
           status: "active",
           cart_items: [],
-          tab_name: "Main"
+          tab_name: "Main",
+          customer_phone: incomingPhone,
         }
       ]);
-      session = { session_id: newSessionId };
+      session = { session_id: newSessionId, customer_phone: incomingPhone };
     }
 
     // Ensure physical table is marked occupied
@@ -771,7 +844,7 @@ router.post("/place-order", async (req, res) => {
     // 2. Find or Create the Order
     let { data: order } = await supabase
       .from("orders")
-      .select("id, serve_count, total_amount, waiter_id")
+      .select("id, serve_count, total_amount, waiter_id, customer_phone")
       .eq("session_id", session.session_id)
       .neq("order_status", "completed")
       .neq("order_status", "cancelled")
@@ -782,16 +855,21 @@ router.post("/place-order", async (req, res) => {
     const orderTotal = items.reduce((sum, item) => sum + (Number(item.price || 0) * Number(item.quantity || 1)), 0);
     let orderId;
     let newServeCount = 1;
+    const resolvedPhone = incomingPhone || order?.customer_phone || session?.customer_phone || null;
 
     if (order) {
       orderId = order.id;
       newServeCount = (order.serve_count || 1) + 1;
-      // Update existing order total and serve count
-      await supabase.from("orders").update({
+      const orderUpdate = {
         total_amount: Number(order.total_amount || 0) + orderTotal,
         serve_count: newServeCount,
         waiter_id: waiterId || order.waiter_id
-      }).eq("id", orderId);
+      };
+      if (resolvedPhone && resolvedPhone !== order.customer_phone) {
+        orderUpdate.customer_phone = resolvedPhone;
+      }
+      // Update existing order total and serve count
+      await supabase.from("orders").update(orderUpdate).eq("id", orderId);
     } else {
       // Create new order
       const { data: newOrder, error: newOrderErr } = await supabase.from("orders").insert([{
@@ -800,11 +878,19 @@ router.post("/place-order", async (req, res) => {
         waiter_id: waiterId || null,
         total_amount: orderTotal,
         serve_count: 1,
-        order_status: "preparing"
+        order_status: "preparing",
+        customer_phone: resolvedPhone,
       }]).select("id").single();
 
       if (newOrderErr) throw newOrderErr;
       orderId = newOrder.id;
+    }
+
+    if (resolvedPhone && resolvedPhone !== session.customer_phone) {
+      await supabase
+        .from("table_sessions")
+        .update({ customer_phone: resolvedPhone })
+        .eq("session_id", session.session_id);
     }
 
     // 3. Create the Serve Round
@@ -821,7 +907,7 @@ router.post("/place-order", async (req, res) => {
       menu_item_id: item.menuItemId || item.id,
       quantity: item.quantity,
       price: item.price,
-      notes: item.notes || "",
+      notes: typeof item.notes === "string" && item.notes.trim() !== "" ? item.notes.trim() : null,
       serve_id: serve.id,
       status: "pending", // <-- Straight to kitchen!
       is_parcel: Boolean(item.is_parcel),
@@ -917,7 +1003,7 @@ router.post("/punch-order", async (req, res) => {
       quantity: item.quantity,
       price: item.price,
       serve_id: newServe.id,
-      notes: item.notes || null,
+      notes: typeof item.notes === "string" && item.notes.trim() !== "" ? item.notes.trim() : null,
       status: "pending",
       is_parcel: Boolean(item.is_parcel),
       packaging_charge: Number(item.packaging_charge) || 0,

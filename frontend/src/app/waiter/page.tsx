@@ -34,9 +34,13 @@ import {
   Sparkles,
   Lock,
   Search,
+  MessageSquareText,
+  ChevronDown,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import StaffRouteGuard from "@/components/StaffRouteGuard";
+import { getApiUrl, sortMenuItems } from "@/lib/utils";
+import { PollGuard } from "@/lib/pollGuard";
 
 interface ReadyItem {
   id: string;
@@ -164,10 +168,23 @@ export default function WaiterDashboard() {
 
   // Method A: Waiter Mini-POS State
   const [showMiniPosModal, setShowMiniPosModal] = useState(false);
-  const [menuItems, setMenuItems] = useState<{ id: number; name: string; price: number; category: string; isAvailable?: boolean; variants?: { name: string; price: number | string }[] }[]>([]);
+  const [menuItems, setMenuItems] = useState<{
+    id: number;
+    name: string;
+    price: number;
+    category: string;
+    categoryId?: string | number;
+    isAvailable?: boolean;
+    is_available?: boolean;
+    recent_sales_count?: number;
+    variants?: { name: string; price: number | string }[];
+  }[]>([]);
+  const [posCategories, setPosCategories] = useState<{ id: string | number; name: string; display_order?: number }[]>([]);
   const [miniPosCart, setMiniPosCart] = useState<{ menuItemId: number; name: string; price: number; quantity: number; variant_name?: string | null; variantName?: string | null }[]>([]);
   const [posCategoryFilter, setPosCategoryFilter] = useState("All");
   const [posSearch, setPosSearch] = useState("");
+  const [isPosCategoryOpen, setIsPosCategoryOpen] = useState(false);
+  const posCategoryDropdownRef = useRef<HTMLDivElement>(null);
   const [isSubmittingPosOrder, setIsSubmittingPosOrder] = useState(false);
 
   // Fast Order Entry State (Inside Table Details modal)
@@ -181,11 +198,15 @@ export default function WaiterDashboard() {
     packaging_charge?: number;
     variant_name?: string | null;
     variantName?: string | null;
+    notes?: string;
   }
   const [isOrderingMode, setIsOrderingMode] = useState(false);
   const [waiterCart, setWaiterCart] = useState<WaiterCartItem[]>([]);
   const [posIsParcelMode, setPosIsParcelMode] = useState(false);
   const [showCartReview, setShowCartReview] = useState(false);
+  const [expandedNoteKeys, setExpandedNoteKeys] = useState<Record<string, boolean>>({});
+
+  const KITCHEN_NOTE_CHIPS = ["Less Spicy", "Extra Spicy", "No Onion", "Less Oil", "No Garlic"];
 
   const [showPaymentModal, setShowPaymentModal] = useState(false);
 
@@ -198,8 +219,11 @@ export default function WaiterDashboard() {
   const prevReadyTasks = useRef(0);
   const prevBillRequests = useRef(0);
   const isInitialMount = useRef(true);
+  const tasksGuardRef = useRef(new PollGuard());
+  const floorGuardRef = useRef(new PollGuard());
+  const modalGuardRef = useRef(new PollGuard());
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+  const apiUrl = getApiUrl();
   const router = useRouter();
 
   // Load current logged-in Waiter details
@@ -214,30 +238,100 @@ export default function WaiterDashboard() {
     });
   }, []);
 
-  const fetchTasks = useCallback(async () => {
+  // Close POS Category Dropdown on outside click / Escape
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent | TouchEvent) {
+      if (
+        posCategoryDropdownRef.current &&
+        !posCategoryDropdownRef.current.contains(event.target as Node)
+      ) {
+        setIsPosCategoryOpen(false);
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIsPosCategoryOpen(false);
+      }
+    }
+
+    if (isPosCategoryOpen) {
+      document.addEventListener("mousedown", handleClickOutside);
+      document.addEventListener("touchstart", handleClickOutside);
+      document.addEventListener("keydown", handleKeyDown);
+    }
+
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("touchstart", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isPosCategoryOpen]);
+
+  const orderedPosCategories = [
+    "All",
+    ...(posCategories.length > 0
+      ? posCategories.map((c) => c.name)
+      : Array.from(new Set(menuItems.map((m) => m.category))).filter(Boolean)),
+  ];
+
+  const getPosCategoryCount = (catName: string) =>
+    menuItems.filter((item) => {
+      const matchSearch = item.name.toLowerCase().includes(posSearch.toLowerCase());
+      const matchCat =
+        catName === "All" ||
+        item.category === catName ||
+        String(item.categoryId || "") === catName;
+      return matchSearch && matchCat;
+    }).length;
+
+  const filteredPosDishes = sortMenuItems(
+    menuItems.filter((item) => {
+      const matchSearch = item.name.toLowerCase().includes(posSearch.toLowerCase());
+      const matchCat =
+        posCategoryFilter === "All" ||
+        item.category === posCategoryFilter ||
+        String(item.categoryId || "") === posCategoryFilter;
+      return matchSearch && matchCat;
+    })
+  );
+
+  const fetchTasks = useCallback(async (force = false) => {
+    const token = tasksGuardRef.current.beginPoll(force);
+    if (token === null) return;
     try {
       const res = await fetch(`${apiUrl}/admin/waiter/tasks?t=${Date.now()}`, {
         cache: "no-store",
       });
-      if (res.ok) setReadyItems((await res.json()).tasks);
+      if (res.ok) {
+        const data = await res.json();
+        if (!tasksGuardRef.current.shouldApply(token, force)) return;
+        setReadyItems(data.tasks || []);
+      }
     } catch (err) {
     } finally {
       setLoading(false);
     }
   }, [apiUrl]);
 
-  const fetchFloorPlan = useCallback(async () => {
+  const fetchFloorPlan = useCallback(async (force = false) => {
+    const token = floorGuardRef.current.beginPoll(force);
+    if (token === null) return;
     try {
       const res = await fetch(`${apiUrl}/admin/waiter/floor-plan?t=${Date.now()}`, {
         cache: "no-store",
       });
-      if (res.ok) setFloorTables((await res.json()).tables);
+      if (res.ok) {
+        const data = await res.json();
+        if (!floorGuardRef.current.shouldApply(token, force)) return;
+        setFloorTables(data.tables || []);
+      }
     } catch (err) {}
   }, [apiUrl]);
 
   const fetchFloorZones = useCallback(async () => {
     try {
-      const res = await fetch(`${apiUrl}/management/floor/zones`);
+      const res = await fetch(`${apiUrl}/management/floor/zones`, { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
         setFloorZones(data.zones || []);
@@ -246,11 +340,16 @@ export default function WaiterDashboard() {
   }, [apiUrl]);
 
   const viewTableDetails = async (tableNum: number, isOccupied: boolean, targetSessionId?: string) => {
+    modalGuardRef.current.invalidate();
     setSelectedTable(tableNum);
     setIsOrderingMode(false);
     setWaiterCart([]);
     setPosIsParcelMode(tableNum > 100);
     setShowCartReview(false);
+    setExpandedNoteKeys({});
+    setPosCategoryFilter("All");
+    setPosSearch("");
+    setIsPosCategoryOpen(false);
     if (!isOccupied) {
       setTableOrders([]);
       setActiveSessionId(null);
@@ -263,6 +362,7 @@ export default function WaiterDashboard() {
       return;
     }
     setIsModalLoading(true);
+    const token = modalGuardRef.current.beginPoll(true);
     try {
       const query = targetSessionId ? `?sessionId=${targetSessionId}&t=${Date.now()}` : `?t=${Date.now()}`;
       const res = await fetch(
@@ -271,6 +371,7 @@ export default function WaiterDashboard() {
       );
       if (res.ok) {
         const data = await res.json();
+        if (!modalGuardRef.current.shouldApply(token, true)) return;
         setTableOrders(data.items);
         setActiveSessionId(data.sessionId);
         setActiveSessionStatus(data.sessionStatus);
@@ -286,7 +387,9 @@ export default function WaiterDashboard() {
   };
 
   const pollTableDetails = useCallback(
-    async (tableNum: number, targetSessionId?: string | null) => {
+    async (tableNum: number, targetSessionId?: string | null, force = false) => {
+      const token = modalGuardRef.current.beginPoll(force);
+      if (token === null) return;
       try {
         const query = targetSessionId ? `?sessionId=${targetSessionId}&t=${Date.now()}` : `?t=${Date.now()}`;
         const res = await fetch(
@@ -295,6 +398,7 @@ export default function WaiterDashboard() {
         );
         if (res.ok) {
           const data = await res.json();
+          if (!modalGuardRef.current.shouldApply(token, force)) return;
           setActiveSessionId(data.sessionId);
           setActiveSessionStatus(data.sessionStatus);
           setActiveSessionCreatedAt(data.sessionCreatedAt || null);
@@ -320,6 +424,15 @@ export default function WaiterDashboard() {
   const handleCreateSubTab = async () => {
     if (!selectedTable || isCreatingParty) return;
     setIsCreatingParty(true);
+    floorGuardRef.current.beginMutation();
+    modalGuardRef.current.beginMutation();
+    let ended = false;
+    const finishSubTab = (cooldown = 500) => {
+      if (ended) return;
+      ended = true;
+      floorGuardRef.current.endMutation(cooldown);
+      modalGuardRef.current.endMutation(cooldown);
+    };
     try {
       const res = await fetch(`${apiUrl}/admin/waiter/create-sub-tab`, {
         method: "POST",
@@ -334,22 +447,34 @@ export default function WaiterDashboard() {
         const data = await res.json();
         setNewPartyName("");
         setIsAddPartyModalOpen(false);
-        await fetchFloorPlan();
+        finishSubTab(0);
+        await fetchFloorPlan(true);
         await viewTableDetails(selectedTable, true, data.sessionId);
       }
     } catch (err) {
       console.error("Create sub-tab error:", err);
     } finally {
+      finishSubTab(500);
       setIsCreatingParty(false);
     }
   };
 
   const fetchMenuItems = async () => {
     try {
-      const res = await fetch(`${apiUrl}/menu/items`);
-      if (res.ok) {
-        const data = await res.json();
+      const [menuRes, catRes] = await Promise.all([
+        fetch(`${apiUrl}/menu/items`),
+        fetch(`${apiUrl}/menu/categories`),
+      ]);
+      if (menuRes.ok) {
+        const data = await menuRes.json();
         setMenuItems(data.menuItems || []);
+        if (Array.isArray(data.categories) && data.categories.length > 0 && !catRes.ok) {
+          setPosCategories(data.categories);
+        }
+      }
+      if (catRes.ok) {
+        const catData = await catRes.json();
+        setPosCategories(catData.categories || []);
       }
     } catch (err) {}
   };
@@ -357,6 +482,17 @@ export default function WaiterDashboard() {
   const handlePunchMiniPosOrder = async () => {
     if (!activeSessionId || !selectedTable || miniPosCart.length === 0 || isSubmittingPosOrder) return;
     setIsSubmittingPosOrder(true);
+    floorGuardRef.current.beginMutation();
+    modalGuardRef.current.beginMutation();
+    tasksGuardRef.current.beginMutation();
+    let ended = false;
+    const finishMiniPos = (cooldown = 500) => {
+      if (ended) return;
+      ended = true;
+      floorGuardRef.current.endMutation(cooldown);
+      modalGuardRef.current.endMutation(cooldown);
+      tasksGuardRef.current.endMutation(cooldown);
+    };
     try {
       const res = await fetch(`${apiUrl}/admin/waiter/punch-order`, {
         method: "POST",
@@ -378,13 +514,15 @@ export default function WaiterDashboard() {
       if (res.ok) {
         setShowMiniPosModal(false);
         setMiniPosCart([]);
+        finishMiniPos(0);
         await viewTableDetails(selectedTable, true, activeSessionId);
-        await fetchFloorPlan();
-        fetchTasks();
+        await fetchFloorPlan(true);
+        fetchTasks(true);
       }
     } catch (err) {
       console.error("Failed to punch order:", err);
     } finally {
+      finishMiniPos(500);
       setIsSubmittingPosOrder(false);
     }
   };
@@ -478,9 +616,49 @@ export default function WaiterDashboard() {
     });
   };
 
+  const updateWaiterCartNote = (cartKey: string, notes: string) => {
+    setWaiterCart((prev) =>
+      prev.map((item) => (item.cartKey === cartKey ? { ...item, notes } : item))
+    );
+  };
+
+  const toggleQuickNoteChip = (cartKey: string, chip: string) => {
+    setWaiterCart((prev) =>
+      prev.map((item) => {
+        if (item.cartKey !== cartKey) return item;
+        const parts = (item.notes || "")
+          .split(",")
+          .map((p) => p.trim())
+          .filter(Boolean);
+        const existsIdx = parts.findIndex((p) => p.toLowerCase() === chip.toLowerCase());
+        if (existsIdx >= 0) {
+          parts.splice(existsIdx, 1);
+        } else {
+          parts.push(chip);
+        }
+        return { ...item, notes: parts.join(", ") };
+      })
+    );
+  };
+
+  const toggleNoteEditor = (cartKey: string) => {
+    setExpandedNoteKeys((prev) => ({ ...prev, [cartKey]: !prev[cartKey] }));
+  };
+
   const handleSendToKitchen = async () => {
     if (waiterCart.length === 0 || !selectedTable || isSubmittingPosOrder) return;
     setIsSubmittingPosOrder(true);
+    floorGuardRef.current.beginMutation();
+    modalGuardRef.current.beginMutation();
+    tasksGuardRef.current.beginMutation();
+    let ended = false;
+    const finishSend = (cooldown = 500) => {
+      if (ended) return;
+      ended = true;
+      floorGuardRef.current.endMutation(cooldown);
+      modalGuardRef.current.endMutation(cooldown);
+      tasksGuardRef.current.endMutation(cooldown);
+    };
     try {
       const waiterDbId = currentStaff?.id || localStorage.getItem("staff_db_id") || null;
       const res = await fetch(`${apiUrl}/admin/waiter/place-order`, {
@@ -494,7 +672,7 @@ export default function WaiterDashboard() {
             id: i.id,
             price: i.price,
             quantity: i.quantity,
-            notes: "",
+            notes: typeof i.notes === "string" && i.notes.trim() !== "" ? i.notes.trim() : null,
             is_parcel: Boolean(i.is_parcel),
             packaging_charge: Number(i.packaging_charge) || 0,
             variant_name: i.variant_name || i.variantName || null,
@@ -508,9 +686,11 @@ export default function WaiterDashboard() {
         setWaiterCart([]);
         setIsOrderingMode(false);
         setShowCartReview(false);
+        setExpandedNoteKeys({});
+        finishSend(0);
         await viewTableDetails(selectedTable, true, respData.sessionId || activeSessionId || undefined);
-        await fetchFloorPlan();
-        fetchTasks();
+        await fetchFloorPlan(true);
+        fetchTasks(true);
       } else {
         const errorData = await res.json().catch(() => ({}));
         alert(errorData.error || "Failed to send order to kitchen");
@@ -519,17 +699,18 @@ export default function WaiterDashboard() {
       console.error("Failed to send order to kitchen:", err);
       alert("Network error while sending order to kitchen");
     } finally {
+      finishSend(500);
       setIsSubmittingPosOrder(false);
     }
   };
 
   useEffect(() => {
-    fetchTasks();
-    fetchFloorPlan();
+    fetchTasks(true);
+    fetchFloorPlan(true);
     fetchFloorZones();
     const interval = setInterval(() => {
-      fetchTasks();
-      fetchFloorPlan();
+      fetchTasks(false);
+      fetchFloorPlan(false);
     }, 3000);
     const tickInterval = setInterval(() => setTick((v) => v + 1), 10000);
     return () => {
@@ -598,14 +779,23 @@ export default function WaiterDashboard() {
   };
 
   const handleDeleteItem = async (itemId: string) => {
+    const previousOrders = tableOrders;
+    modalGuardRef.current.beginMutation();
+    setTableOrders((prev) => prev.filter((item) => item.id !== itemId));
     try {
-      await fetch(`${apiUrl}/admin/waiter/confirm-items`, {
+      const res = await fetch(`${apiUrl}/admin/waiter/confirm-items`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ items: [{ id: itemId, action: "delete" }] }),
       });
-      setTableOrders((prev) => prev.filter((item) => item.id !== itemId));
-    } catch (err) {}
+      if (!res.ok) {
+        throw new Error("Failed to remove item");
+      }
+    } catch (err) {
+      setTableOrders(previousOrders);
+    } finally {
+      modalGuardRef.current.endMutation(500);
+    }
   };
 
   const handleConfirmAndSend = async () => {
@@ -613,6 +803,17 @@ export default function WaiterDashboard() {
       .filter((i) => i.status === "waiting_confirmation")
       .map((i) => ({ id: i.id, quantity: i.quantity, action: "confirm" }));
     if (!items.length) return;
+    floorGuardRef.current.beginMutation();
+    modalGuardRef.current.beginMutation();
+    tasksGuardRef.current.beginMutation();
+    let ended = false;
+    const finishAll = (cooldown = 500) => {
+      if (ended) return;
+      ended = true;
+      floorGuardRef.current.endMutation(cooldown);
+      modalGuardRef.current.endMutation(cooldown);
+      tasksGuardRef.current.endMutation(cooldown);
+    };
     try {
       const res = await fetch(`${apiUrl}/admin/waiter/confirm-items`, {
         method: "PATCH",
@@ -625,14 +826,33 @@ export default function WaiterDashboard() {
       });
       if (res.ok) {
         setSelectedTable(null);
-        fetchFloorPlan();
+        finishAll(0);
+        fetchFloorPlan(true);
       }
-    } catch (err) {}
+    } catch (err) {
+    } finally {
+      finishAll(500);
+    }
   };
 
   const executeBillRequest = async (method: string) => {
     if (!selectedTable) return;
+    const prevSessionStatus = activeSessionStatus;
+    const billedStatus = `billed_${method}`;
     setShowPaymentModal(false);
+
+    floorGuardRef.current.beginMutation();
+    modalGuardRef.current.beginMutation();
+    setActiveSessionStatus(billedStatus);
+
+    let ended = false;
+    const finishBill = (cooldown = 500) => {
+      if (ended) return;
+      ended = true;
+      floorGuardRef.current.endMutation(cooldown);
+      modalGuardRef.current.endMutation(cooldown);
+    };
+
     try {
       const res = await fetch(`${apiUrl}/admin/waiter/request-bill`, {
         method: "PATCH",
@@ -645,43 +865,74 @@ export default function WaiterDashboard() {
         }),
       });
       if (res.ok) {
-        const billedStatus = `billed_${method}`;
-        setActiveSessionStatus(billedStatus);
-        fetchFloorPlan();
+        finishBill(0);
+        fetchFloorPlan(true);
         if (selectedTable) {
-          pollTableDetails(selectedTable, activeSessionId);
+          pollTableDetails(selectedTable, activeSessionId, true);
         }
       } else {
+        setActiveSessionStatus(prevSessionStatus);
         const errorData = await res.json().catch(() => ({}));
         alert(errorData.error || "Failed to request bill for this table");
       }
     } catch (err) {
+      setActiveSessionStatus(prevSessionStatus);
       console.error("Execute bill request error:", err);
+    } finally {
+      finishBill(500);
     }
   };
 
   const markAsServed = async (itemId: string) => {
+    const previousReady = readyItems;
+    tasksGuardRef.current.beginMutation();
+    setReadyItems((prev) => prev.filter((item) => item.id !== itemId));
+
+    let ended = false;
+    const finishServe = (cooldown = 500) => {
+      if (ended) return;
+      ended = true;
+      tasksGuardRef.current.endMutation(cooldown);
+    };
+
     try {
       const res = await fetch(`${apiUrl}/admin/waiter/update-item`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ itemId, status: "served" }),
       });
-      if (res.ok) {
-        setReadyItems((prev) => prev.filter((item) => item.id !== itemId));
-      } else {
+      if (!res.ok) {
+        setReadyItems(previousReady);
         const errorData = await res.json().catch(() => ({}));
         alert(errorData.error || "Cannot handover item. Please verify payment.");
-        fetchTasks();
+        finishServe(0);
+        fetchTasks(true);
       }
     } catch (err) {
       console.error("Failed to update item status", err);
-      fetchTasks();
+      setReadyItems(previousReady);
+      finishServe(0);
+      fetchTasks(true);
+    } finally {
+      finishServe(500);
     }
   };
 
   const attendTable = async (e: React.MouseEvent, tableNumber: number) => {
     e.stopPropagation();
+    const prevFloorTables = floorTables;
+    floorGuardRef.current.beginMutation();
+    setFloorTables((prev) =>
+      prev.map((t) => (t.number === tableNumber ? { ...t, needsHelp: false } : t))
+    );
+
+    let ended = false;
+    const finishAttend = (cooldown = 500) => {
+      if (ended) return;
+      ended = true;
+      floorGuardRef.current.endMutation(cooldown);
+    };
+
     try {
       const res = await fetch(`${apiUrl}/admin/waiter/attend-table`, {
         method: "PATCH",
@@ -691,29 +942,110 @@ export default function WaiterDashboard() {
           waiterId: currentStaff?.id || null
         }),
       });
-      if (res.ok) fetchFloorPlan();
-    } catch (err) {}
+      if (res.ok) {
+        finishAttend(0);
+        fetchFloorPlan(true);
+      } else {
+        setFloorTables(prevFloorTables);
+      }
+    } catch (err) {
+      setFloorTables(prevFloorTables);
+    } finally {
+      finishAttend(500);
+    }
   };
 
   const claimTable = async (e: React.MouseEvent, tableNumber: number) => {
     e.stopPropagation();
-    if (!currentStaff?.id) return;
+    const waiterId = currentStaff?.id || localStorage.getItem("staff_db_id") || "";
+    const employeeId = currentStaff?.employeeId || localStorage.getItem("staff_id") || "";
+    if (!waiterId && !employeeId) {
+      alert("Staff profile not found. Please sign in again.");
+      return;
+    }
+
+    const optimisticWaiter = currentStaff
+      ? { id: waiterId, name: currentStaff.name, employeeId }
+      : null;
+    const prevTableWaiter = selectedTableWaiter;
+    const prevFloorTables = floorTables;
+
+    floorGuardRef.current.beginMutation();
+    modalGuardRef.current.beginMutation();
+    if (optimisticWaiter) {
+      if (selectedTable === tableNumber) {
+        setSelectedTableWaiter(optimisticWaiter);
+      }
+      setFloorTables((prev) =>
+        prev.map((t) =>
+          t.number === tableNumber ? { ...t, assignedWaiter: optimisticWaiter } : t
+        )
+      );
+    }
+
+    let ended = false;
+    const finishClaim = (cooldown = 500) => {
+      if (ended) return;
+      ended = true;
+      floorGuardRef.current.endMutation(cooldown);
+      modalGuardRef.current.endMutation(cooldown);
+    };
+
     try {
       const res = await fetch(`${apiUrl}/admin/waiter/assign-waiter`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ 
+        body: JSON.stringify({
           tableNumber,
-          waiterId: currentStaff.id
+          waiterId: waiterId || undefined,
+          employeeId: employeeId || undefined,
+          sessionId: selectedTable === tableNumber && activeSessionId ? activeSessionId : undefined,
         }),
       });
-      if (res.ok) fetchFloorPlan();
-    } catch (err) {}
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        if (selectedTable === tableNumber) {
+          if (data.assignedWaiter) {
+            setSelectedTableWaiter(data.assignedWaiter);
+          } else if (optimisticWaiter) {
+            setSelectedTableWaiter(optimisticWaiter);
+          }
+          if (data.sessionId) {
+            setActiveSessionId(data.sessionId);
+          }
+        }
+        finishClaim(0);
+        if (selectedTable === tableNumber) {
+          await pollTableDetails(tableNumber, data.sessionId || activeSessionId, true);
+        }
+        await fetchFloorPlan(true);
+      } else {
+        setSelectedTableWaiter(prevTableWaiter);
+        setFloorTables(prevFloorTables);
+        const errData = await res.json().catch(() => ({}));
+        alert(errData.error || "Failed to assign table.");
+      }
+    } catch (err) {
+      setSelectedTableWaiter(prevTableWaiter);
+      setFloorTables(prevFloorTables);
+      console.error("Claim Table Error:", err);
+    } finally {
+      finishClaim(500);
+    }
   };
 
   const handleClearEmptyTable = async () => {
     if (!selectedTable || !activeSessionId) return;
     if (!window.confirm(`Clear Table ${selectedTable}?`)) return;
+    floorGuardRef.current.beginMutation();
+    modalGuardRef.current.beginMutation();
+    let ended = false;
+    const finishClear = (cooldown = 500) => {
+      if (ended) return;
+      ended = true;
+      floorGuardRef.current.endMutation(cooldown);
+      modalGuardRef.current.endMutation(cooldown);
+    };
     try {
       const res = await fetch(`${apiUrl}/sessions/${activeSessionId}/cancel`, {
         method: "POST",
@@ -721,9 +1053,13 @@ export default function WaiterDashboard() {
       if (res.ok) {
         setSelectedTable(null);
         setActiveSessionId(null);
-        fetchFloorPlan();
+        finishClear(0);
+        fetchFloorPlan(true);
       }
-    } catch (err) {}
+    } catch (err) {
+    } finally {
+      finishClear(500);
+    }
   };
 
   const handleLogout = () => {
@@ -767,58 +1103,63 @@ export default function WaiterDashboard() {
     <StaffRouteGuard allowedRoles={["waiter", "manager"]} portalName="Waiter Service Portal">
       <div className="min-h-screen bg-[#faf9f6] text-stone-900 pb-28 font-sans selection:bg-orange-500/20">
       
-      {/* Top Header */}
-      <header className="bg-white px-5 py-4 shadow-2xs border-b border-stone-200/80 sticky top-0 z-20 flex justify-between items-center">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-black text-stone-900 leading-none">
-              {activeTab === "tasks" ? "Runner Delivery Tasks" : "Floor Layout"}
-            </h1>
-            {activeTab === "tasks" && readyItems.length > 0 && (
-              <span className="bg-orange-100 text-orange-700 text-[10px] font-black px-2 py-0.5 rounded-full animate-pulse">
-                {readyItems.length} Ready
-              </span>
-            )}
+      {/* Top Header (Mobile-First 2-Row Compact Layout) */}
+      <header className="bg-white px-4 sm:px-6 py-3 sm:py-4 shadow-2xs border-b border-stone-200/80 sticky top-0 z-20">
+        <div className="max-w-4xl mx-auto space-y-1.5">
+          {/* Row 1: Title + Ready Count + Action Buttons */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <h1 className="text-lg sm:text-xl font-black text-stone-900 leading-tight truncate">
+                {activeTab === "tasks" ? "Runner Tasks" : "Floor Layout"}
+              </h1>
+              {activeTab === "tasks" && readyItems.length > 0 && (
+                <span className="bg-orange-100 text-orange-700 border border-orange-200 text-[10px] font-black px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 animate-pulse">
+                  {readyItems.length} Ready
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {/* Mute Toggle Button */}
+              <button
+                onClick={() => setIsMuted(!isMuted)}
+                className={`min-h-[36px] flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl font-bold text-[11px] sm:text-xs transition-all cursor-pointer whitespace-nowrap ${
+                  isMuted
+                    ? "bg-stone-100 text-stone-500 hover:bg-stone-200"
+                    : "bg-orange-100 text-orange-700 border border-orange-200 shadow-2xs"
+                }`}
+                title={isMuted ? "Click to enable sound alerts" : "Click to mute sound alerts"}
+              >
+                {isMuted ? <BellOff size={15} /> : <Bell size={15} className="text-orange-600 animate-bounce" />}
+                <span>{isMuted ? "Muted" : "Alerts On"}</span>
+              </button>
+
+              <button
+                onClick={handleLogout}
+                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl bg-stone-50 hover:bg-rose-50 text-stone-500 hover:text-rose-600 border border-stone-200/70 transition cursor-pointer"
+                title="Sign out"
+              >
+                <LogOut size={15} />
+              </button>
+            </div>
           </div>
-          <div className="flex items-center gap-2 mt-1">
-            <p className="text-[11px] font-bold text-stone-400 uppercase tracking-widest">
+
+          {/* Row 2: Subtitle + Compact Staff Chip */}
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] sm:text-[11px] font-bold text-stone-400 uppercase tracking-wider truncate">
               {activeTab === "tasks" ? "Serve freshly plated dishes" : "Monitor all active diners"}
             </p>
             {currentStaff?.name && (
-              <span className="text-[10px] bg-stone-100 text-stone-700 px-2 py-0.5 rounded-md font-bold">
-                Logged as: {currentStaff.name} ({currentStaff.employeeId})
+              <span className="text-[10px] bg-stone-100 text-stone-700 border border-stone-200/60 px-2 py-0.5 rounded-full font-bold whitespace-nowrap truncate max-w-[170px] sm:max-w-none shrink-0">
+                {currentStaff.name.split(" ")[0]} • {currentStaff.employeeId}
               </span>
             )}
           </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {/* Mute Toggle Button */}
-          <button
-            onClick={() => setIsMuted(!isMuted)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
-              isMuted
-                ? "bg-stone-100 text-stone-500 hover:bg-stone-200"
-                : "bg-orange-100 text-orange-700 border border-orange-200 shadow-2xs"
-            }`}
-            title={isMuted ? "Click to enable sound alerts" : "Click to mute sound alerts"}
-          >
-            {isMuted ? <BellOff size={16} /> : <Bell size={16} className="text-orange-600 animate-bounce" />}
-            <span>{isMuted ? "Alerts Muted" : "Alerts On"}</span>
-          </button>
-
-          <button
-            onClick={handleLogout}
-            className="p-2 rounded-xl bg-stone-50 hover:bg-rose-50 text-stone-500 hover:text-rose-600 transition cursor-pointer"
-            title="Sign out"
-          >
-            <LogOut size={16} />
-          </button>
         </div>
       </header>
 
       {/* Main Content Area */}
-      <main className="p-4 sm:p-6 max-w-lg mx-auto w-full">
+      <main className="p-3.5 sm:p-6 max-w-lg sm:max-w-2xl lg:max-w-4xl mx-auto w-full">
         
         {/* TAB 1: RUNNER TASKS (With Chef attribution) */}
         {activeTab === "tasks" && (
@@ -880,15 +1221,15 @@ export default function WaiterDashboard() {
                       {items.map((item) => (
                         <div
                           key={item.id}
-                          className="flex justify-between items-center gap-3 bg-[#faf9f6] p-3 rounded-2xl border border-stone-200/60"
+                          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-[#faf9f6] p-3.5 rounded-2xl border border-stone-200/60"
                         >
-                          <div className="flex items-start gap-2.5">
-                            <span className="font-black text-base text-stone-900">
+                          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                            <span className="w-8 h-8 rounded-xl bg-white border border-stone-200 flex items-center justify-center font-black text-sm text-stone-900 shrink-0 shadow-2xs">
                               {item.quantity}×
                             </span>
-                            <div>
+                            <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5 flex-wrap">
-                                <p className="font-bold text-xs text-stone-900 leading-tight">
+                                <p className="font-black text-sm text-stone-900 leading-snug">
                                   {item.name}
                                 </p>
                                 {(item.variant_name || item.variantName) && (
@@ -897,20 +1238,20 @@ export default function WaiterDashboard() {
                                   </span>
                                 )}
                                 {(item.is_parcel || item.isParcel) && (
-                                  <span className="text-[9px] font-black uppercase text-purple-700 bg-purple-100 border border-purple-200 px-1.5 py-0.2 rounded-md flex items-center gap-0.5">
+                                  <span className="text-[9px] font-black uppercase text-purple-700 bg-purple-100 border border-purple-200 px-1.5 py-0.5 rounded-md flex items-center gap-0.5">
                                     <ShoppingBag size={10} /> Parcel
                                   </span>
                                 )}
                               </div>
-                              <div className="flex items-center gap-2 mt-0.5">
+                              <div className="flex flex-wrap items-center gap-1.5 mt-1">
                                 {!isParcel && (
-                                  <span className="text-[10px] font-bold text-stone-400">
+                                  <span className="text-[10px] font-bold text-stone-500 bg-stone-100 px-2 py-0.5 rounded-md whitespace-nowrap">
                                     Round #{item.serveNumber}
                                   </span>
                                 )}
                                 {item.chefName && (
-                                  <span className="text-[9px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200 flex items-center gap-0.5">
-                                    <ChefHat size={10} /> Cooked by {item.chefName}
+                                  <span className="text-[10px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200 flex items-center gap-1 whitespace-nowrap">
+                                    <ChefHat size={11} className="shrink-0" /> {item.chefName}
                                   </span>
                                 )}
                               </div>
@@ -922,26 +1263,26 @@ export default function WaiterDashboard() {
                             item.paymentStatus === "paid" ? (
                               <button
                                 onClick={() => markAsServed(item.id)}
-                                className="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 active:scale-95 transition shadow-sm shadow-emerald-600/20 cursor-pointer"
+                                className="w-full sm:w-auto min-h-[44px] bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 active:scale-95 transition shadow-sm shadow-emerald-600/20 cursor-pointer whitespace-nowrap shrink-0"
                               >
-                                <CheckCircle2 size={14} />
+                                <CheckCircle2 size={15} />
                                 <span>Paid - Handover</span>
                               </button>
                             ) : (
                               <div
-                                className="bg-rose-50 text-rose-600 border border-rose-200 px-3 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 opacity-80 cursor-not-allowed select-none shadow-2xs"
+                                className="w-full sm:w-auto min-h-[44px] bg-rose-50 text-rose-600 border border-rose-200 px-4 py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 opacity-80 cursor-not-allowed select-none shadow-2xs whitespace-nowrap shrink-0"
                                 title="Payment is pending at the billing counter. Cannot handover parcel."
                               >
-                                <Lock size={13} className="text-rose-500" />
+                                <Lock size={14} className="text-rose-500" />
                                 <span>Unpaid - Hold</span>
                               </div>
                             )
                           ) : (
                             <button
                               onClick={() => markAsServed(item.id)}
-                              className="bg-stone-900 hover:bg-black text-white px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 active:scale-95 transition shadow-xs cursor-pointer"
+                              className="w-full sm:w-auto min-h-[44px] bg-stone-900 hover:bg-black text-white px-4 py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 active:scale-95 transition shadow-xs cursor-pointer whitespace-nowrap shrink-0"
                             >
-                              <CheckCircle2 size={14} />
+                              <CheckCircle2 size={15} />
                               <span>Serve to Table</span>
                             </button>
                           )}
@@ -960,52 +1301,55 @@ export default function WaiterDashboard() {
           <div className="animate-in fade-in duration-200 space-y-3">
             {/* Zone Filter Pills for Waiter */}
             {floorZones.length > 0 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-                <button
-                  type="button"
-                  onClick={() => setSelectedFloorZone("all")}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-black transition whitespace-nowrap cursor-pointer ${
-                    selectedFloorZone === "all"
-                      ? "bg-stone-900 text-white shadow-xs"
-                      : "bg-white text-stone-600 border border-stone-200/80 hover:bg-stone-50"
-                  }`}
-                >
-                  All Tables ({floorTables.length})
-                </button>
-                {floorZones.map((z) => {
-                  const isSelected = selectedFloorZone === z.id;
-                  const count = floorTables.filter((t) => t.zone_id === z.id).length;
-                  return (
-                    <button
-                      key={z.id}
-                      type="button"
-                      onClick={() => setSelectedFloorZone(z.id)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-black transition whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
-                        isSelected
-                          ? "text-white shadow-xs"
-                          : "bg-white text-stone-700 border border-stone-200/80 hover:bg-stone-50"
-                      }`}
-                      style={isSelected ? { backgroundColor: z.color } : {}}
-                    >
-                      <span
-                        className="w-2 h-2 rounded-full shrink-0"
-                        style={{ backgroundColor: isSelected ? "#ffffff" : z.color }}
-                      />
-                      <span>{z.name}</span>
-                      <span
-                        className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                          isSelected ? "bg-white/25 text-white" : "bg-stone-100 text-stone-500"
+              <div className="relative">
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 pr-8">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedFloorZone("all")}
+                    className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-black transition whitespace-nowrap cursor-pointer shrink-0 ${
+                      selectedFloorZone === "all"
+                        ? "bg-stone-900 text-white shadow-xs"
+                        : "bg-white text-stone-600 border border-stone-200/80 hover:bg-stone-50"
+                    }`}
+                  >
+                    All Tables ({floorTables.length})
+                  </button>
+                  {floorZones.map((z) => {
+                    const isSelected = selectedFloorZone === z.id;
+                    const count = floorTables.filter((t) => t.zone_id === z.id).length;
+                    return (
+                      <button
+                        key={z.id}
+                        type="button"
+                        onClick={() => setSelectedFloorZone(z.id)}
+                        className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-black transition whitespace-nowrap flex items-center gap-1.5 cursor-pointer shrink-0 ${
+                          isSelected
+                            ? "text-white shadow-xs"
+                            : "bg-white text-stone-700 border border-stone-200/80 hover:bg-stone-50"
                         }`}
+                        style={isSelected ? { backgroundColor: z.color } : {}}
                       >
-                        {count}
-                      </span>
-                    </button>
-                  );
-                })}
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: isSelected ? "#ffffff" : z.color }}
+                        />
+                        <span>{z.name}</span>
+                        <span
+                          className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                            isSelected ? "bg-white/25 text-white" : "bg-stone-100 text-stone-500"
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="pointer-events-none absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-[#faf9f6] to-transparent" />
               </div>
             )}
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 gap-2.5 sm:gap-3.5">
               {floorTables
                 .filter((table) => {
                   if (selectedFloorZone === "all") return true;
@@ -1197,13 +1541,23 @@ export default function WaiterDashboard() {
 
       {/* Table Details & Items Verification Modal */}
       {selectedTable && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-stone-950/60 backdrop-blur-sm animate-in fade-in">
-          <div className={`bg-white w-full ${isOrderingMode ? "max-w-lg" : "max-w-md"} rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl border border-stone-200 animate-in slide-in-from-bottom-8 duration-200 transition-all`}>
+        <div
+          className={`fixed inset-0 z-50 flex justify-center bg-stone-950/60 backdrop-blur-sm animate-in fade-in ${
+            isOrderingMode ? "items-end md:items-center p-0 md:p-4" : "items-end sm:items-center p-0 sm:p-4"
+          }`}
+        >
+          <div
+            className={`bg-white w-full shadow-2xl border-stone-200 animate-in slide-in-from-bottom-8 duration-200 transition-all flex flex-col ${
+              isOrderingMode
+                ? "h-[100dvh] rounded-none border-0 md:h-auto md:max-h-[90dvh] md:max-w-2xl md:rounded-3xl md:border p-4 sm:p-6 overflow-hidden"
+                : "max-w-md rounded-t-3xl sm:rounded-3xl border p-6"
+            }`}
+          >
             
-            <div className="flex justify-between items-start mb-4 pb-3 border-b border-stone-100">
+            <div className="flex justify-between items-start mb-3 pb-3 border-b border-stone-100 shrink-0">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-2xl font-black text-stone-900 leading-tight">
+                  <h2 className="text-xl sm:text-2xl font-black text-stone-900 leading-tight">
                     {isSelectedTableParcel
                       ? `Parcel #${selectedTable - 100}`
                       : `Table #${selectedTable}`}
@@ -1252,9 +1606,11 @@ export default function WaiterDashboard() {
                 onClick={() => {
                   setSelectedTable(null);
                   setIsOrderingMode(false);
+                  setShowCartReview(false);
                   setWaiterCart([]);
+                  setExpandedNoteKeys({});
                 }}
-                className="p-1.5 rounded-full hover:bg-stone-100 text-stone-400 hover:text-stone-700 transition cursor-pointer"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full hover:bg-stone-100 text-stone-400 hover:text-stone-700 transition cursor-pointer shrink-0"
               >
                 <X size={20} />
               </button>
@@ -1331,75 +1687,190 @@ export default function WaiterDashboard() {
             )}
 
             {isOrderingMode ? (
-              <div className="flex flex-col flex-1 overflow-hidden">
-                {/* Search, Category Filter & Parcel Toggle */}
-                <div className="pb-3 border-b border-stone-100 space-y-2">
+              <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+                {/* Compact Sticky POS Header Controls: Search, DB Category Rail & Mode Toggle */}
+                <div className="pb-3 border-b border-stone-100 space-y-2.5 shrink-0 bg-white">
                   <div className="relative">
-                    <Search className="absolute left-3 top-2.5 text-stone-400" size={15} />
+                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400" size={16} />
                     <input
                       type="text"
                       placeholder="Search dishes..."
                       value={posSearch}
                       onChange={(e) => setPosSearch(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs font-bold text-stone-900 outline-none focus:bg-white focus:border-orange-500 transition"
+                      className="w-full pl-10 pr-10 py-2.5 bg-stone-50 border border-stone-200 rounded-2xl text-xs font-bold text-stone-900 outline-none focus:bg-white focus:border-orange-500 transition min-h-[42px]"
                     />
-                  </div>
-                  <div className="flex gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-                    {["All", "Veg Starters", "Non Veg Starters", "Breads", "Rices/Noodles", "Biryanies", "Desserts"].map((cat) => (
+                    {posSearch.length > 0 && (
                       <button
-                        key={cat}
-                        onClick={() => setPosCategoryFilter(cat)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap transition cursor-pointer ${
-                          posCategoryFilter === cat
-                            ? "bg-orange-600 text-white shadow-xs"
-                            : "bg-stone-100 text-stone-600 hover:bg-stone-200"
-                        }`}
+                        type="button"
+                        onClick={() => setPosSearch("")}
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl text-stone-400 hover:text-stone-800 hover:bg-stone-200/60 transition cursor-pointer"
+                        aria-label="Clear search"
                       >
-                        {cat}
+                        <X size={15} />
                       </button>
-                    ))}
+                    )}
                   </div>
 
-                  {/* Dine-In vs Parcel Mode Switcher */}
+                  {/* DB-Synced Full-Width Labeled Category Dropdown Bar (matches Customer Menu UI) */}
+                  <div className="relative z-30" ref={posCategoryDropdownRef}>
+                    <button
+                      type="button"
+                      onClick={() => setIsPosCategoryOpen(!isPosCategoryOpen)}
+                      className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl border transition-all cursor-pointer select-none min-h-[44px] ${
+                        posCategoryFilter !== "All"
+                          ? "bg-orange-50/80 border-orange-300 text-orange-950 shadow-xs shadow-orange-500/10"
+                          : "bg-white border-stone-200/90 text-stone-800 shadow-2xs hover:border-stone-300"
+                      }`}
+                      aria-expanded={isPosCategoryOpen}
+                      aria-label="Filter menu by category"
+                    >
+                      {/* Left: Category Icon + Label + Current Selection + Count */}
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                          className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                            posCategoryFilter !== "All"
+                              ? "bg-orange-500 text-white shadow-xs"
+                              : "bg-stone-100 text-stone-500"
+                          }`}
+                        >
+                          <LayoutGrid size={15} />
+                        </div>
+
+                        <div className="flex items-center gap-1.5 min-w-0 truncate text-left">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-stone-400 shrink-0">
+                            Category:
+                          </span>
+                          <span className="text-xs sm:text-sm font-black text-stone-900 truncate">
+                            {posCategoryFilter === "All" ? "All Categories" : posCategoryFilter}
+                          </span>
+                          <span className="text-xs font-bold text-stone-400 shrink-0">
+                            ({filteredPosDishes.length})
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Right: Quick Reset (if filtered) + Chevron */}
+                      <div className="flex items-center gap-1.5 shrink-0 pl-2">
+                        {posCategoryFilter !== "All" && (
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPosCategoryFilter("All");
+                            }}
+                            className="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-orange-200/70 hover:bg-orange-200 text-orange-900 transition flex items-center gap-1 cursor-pointer"
+                            title="Reset to All"
+                          >
+                            <span>Reset</span>
+                            <X size={12} />
+                          </span>
+                        )}
+                        <div className="w-6 h-6 flex items-center justify-center text-stone-400">
+                          <ChevronDown
+                            size={18}
+                            className={`transition-transform duration-200 ${
+                              isPosCategoryOpen ? "rotate-180 text-orange-600" : ""
+                            }`}
+                          />
+                        </div>
+                      </div>
+                    </button>
+
+                    {/* Custom Dropdown Menu Panel */}
+                    {isPosCategoryOpen && (
+                      <div className="absolute left-0 right-0 mt-2 bg-white rounded-2xl border border-stone-200 shadow-xl shadow-stone-900/15 z-40 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+                        <div className="p-2.5 border-b border-stone-100 bg-stone-50/60 flex items-center justify-between text-xs font-bold text-stone-500 px-3.5">
+                          <span>Select Menu Category</span>
+                          <span className="text-[11px] text-stone-400 font-medium">
+                            {Math.max(0, orderedPosCategories.length - 1)} categories
+                          </span>
+                        </div>
+
+                        <div className="max-h-64 overflow-y-auto p-1.5 divide-y divide-stone-50">
+                          {orderedPosCategories.map((cat) => {
+                            const isSelected = posCategoryFilter === cat;
+                            const count = getPosCategoryCount(cat);
+                            return (
+                              <button
+                                key={cat}
+                                type="button"
+                                onClick={() => {
+                                  setPosCategoryFilter(cat);
+                                  setIsPosCategoryOpen(false);
+                                }}
+                                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left text-xs font-bold transition-all cursor-pointer ${
+                                  isSelected
+                                    ? "bg-orange-50 text-orange-950 font-black"
+                                    : "text-stone-700 hover:bg-stone-50 hover:text-stone-950"
+                                }`}
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <div
+                                    className={`w-4 h-4 rounded-md flex items-center justify-center shrink-0 ${
+                                      isSelected
+                                        ? "bg-orange-500 text-white"
+                                        : "border border-stone-200 bg-white"
+                                    }`}
+                                  >
+                                    {isSelected && <Check size={11} strokeWidth={3} />}
+                                  </div>
+                                  <span className="truncate">
+                                    {cat === "All" ? "All Categories" : cat}
+                                  </span>
+                                </div>
+
+                                <span
+                                  className={`text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0 ml-2 ${
+                                    isSelected
+                                      ? "bg-orange-200/70 text-orange-900"
+                                      : "bg-stone-100 text-stone-500"
+                                  }`}
+                                >
+                                  {count} {count === 1 ? "item" : "items"}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Clean Segmented Dine-In vs Pack as Parcel Default Toggle */}
                   <div className="flex items-center justify-between p-1 bg-stone-100 rounded-2xl border border-stone-200/80">
                     <button
                       type="button"
                       onClick={() => toggleAllCartParcel(false)}
-                      className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                      className={`flex-1 min-h-[38px] py-1.5 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer ${
                         !posIsParcelMode
                           ? "bg-white text-stone-900 shadow-xs border border-stone-200/60"
                           : "text-stone-500 hover:text-stone-800"
                       }`}
                     >
                       <Utensils size={13} className={!posIsParcelMode ? "text-orange-600" : "text-stone-400"} />
-                      <span>🍽️ Dine-In</span>
+                      <span>Dine-In</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => toggleAllCartParcel(true)}
-                      className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                      className={`flex-1 min-h-[38px] py-1.5 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer ${
                         posIsParcelMode
                           ? "bg-purple-600 text-white shadow-xs"
                           : "text-stone-500 hover:text-stone-800"
                       }`}
                     >
                       <ShoppingBag size={13} className={posIsParcelMode ? "text-white" : "text-purple-600"} />
-                      <span>🛍️ Pack as Parcel</span>
+                      <span>Pack as Parcel</span>
                     </button>
                   </div>
                 </div>
 
-                {/* Dishes List */}
-                <div className="flex-1 max-h-[44vh] overflow-y-auto py-2 space-y-2 pr-1">
-                  {menuItems
-                    .filter((item) => {
-                      const matchSearch = item.name.toLowerCase().includes(posSearch.toLowerCase());
-                      const matchCat = posCategoryFilter === "All" || item.category === posCategoryFilter;
-                      return matchSearch && matchCat;
-                    })
-                    .map((dish) => {
+                {/* Dishes List (14-Day Popularity Sorted + Greyed-Out OOS at Bottom) */}
+                <div className="flex-1 min-h-0 overflow-y-auto py-3 space-y-2.5 pr-0.5">
+                  {filteredPosDishes.map((dish) => {
                       const hasVariants = Array.isArray(dish.variants) && dish.variants.length > 0;
-                      const isUnavailable = dish.isAvailable === false;
+                      const isUnavailable = dish.isAvailable === false || dish.is_available === false;
 
                       if (hasVariants) {
                         const inCartVariants = waiterCart.filter((c) => c.id === dish.id);
@@ -1408,9 +1879,9 @@ export default function WaiterDashboard() {
                         return (
                           <div
                             key={dish.id}
-                            className={`p-3 rounded-2xl border transition flex flex-col gap-2 ${
+                            className={`p-3.5 rounded-2xl border transition flex flex-col gap-2.5 ${
                               isUnavailable
-                                ? "bg-stone-50 border-stone-200 opacity-60 cursor-not-allowed"
+                                ? "bg-stone-100/80 border-stone-200 opacity-55 cursor-not-allowed"
                                 : totalVarQty > 0
                                 ? "bg-orange-50/40 border-orange-300 shadow-2xs"
                                 : "bg-[#faf9f6] border-stone-200/80 hover:border-orange-300"
@@ -1419,13 +1890,15 @@ export default function WaiterDashboard() {
                             <div className="flex justify-between items-start gap-2">
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center gap-2 flex-wrap">
-                                  <p className="font-black text-xs text-stone-900 truncate">{dish.name}</p>
+                                  <p className={`font-black text-sm truncate ${isUnavailable ? "text-stone-500" : "text-stone-900"}`}>
+                                    {dish.name}
+                                  </p>
                                   {isUnavailable ? (
-                                    <span className="text-[9px] bg-rose-100 text-rose-700 px-1.5 py-0.2 rounded font-bold">
+                                    <span className="text-[9px] bg-rose-100 text-rose-700 border border-rose-200 px-2 py-0.5 rounded-md font-black uppercase tracking-wider">
                                       Out of Stock
                                     </span>
                                   ) : totalVarQty > 0 ? (
-                                    <span className="text-[9px] bg-orange-100 text-orange-800 border border-orange-300 px-1.5 py-0.2 rounded font-black uppercase">
+                                    <span className="text-[9px] bg-orange-100 text-orange-800 border border-orange-300 px-2 py-0.5 rounded-md font-black uppercase">
                                       {totalVarQty} in cart
                                     </span>
                                   ) : null}
@@ -1440,7 +1913,7 @@ export default function WaiterDashboard() {
                             </div>
 
                             {/* Inline Portion Options */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1.5 border-t border-stone-200/60">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-stone-200/60">
                               {dish.variants!.map((v) => {
                                 const vPrice = Number(v.price) || 0;
                                 const vKey = `${dish.id}_${v.name}_${posIsParcelMode ? "parcel" : "dinein"}`;
@@ -1460,7 +1933,7 @@ export default function WaiterDashboard() {
                                         : "bg-white/80 border-stone-200 hover:border-stone-300"
                                     }`}
                                   >
-                                    <div className="min-w-0 flex-1">
+                                    <div className="min-w-0 flex-1 pl-1">
                                       <div className="flex items-center gap-1">
                                         <span className="text-xs font-black text-stone-800 truncate">{v.name}</span>
                                         {hasP && !hasD && (
@@ -1479,52 +1952,40 @@ export default function WaiterDashboard() {
 
                                     <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
                                       {vQty > 0 ? (
-                                        <div className="flex items-center gap-1">
+                                        <div className="flex items-center bg-stone-100 rounded-xl border border-stone-200 p-0.5">
                                           <button
                                             type="button"
-                                            onClick={() => toggleItemParcel(vItem!.cartKey)}
-                                            className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase transition border cursor-pointer ${
-                                              vItem?.is_parcel
-                                                ? "bg-purple-100 text-purple-700 border-purple-300"
-                                                : "bg-stone-100 text-stone-600 border-stone-200"
-                                            }`}
-                                            title="Toggle Dine-In vs Parcel"
+                                            onClick={() => updateWaiterCartQuantity(vItem!.cartKey, -1)}
+                                            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-white text-stone-700 transition cursor-pointer"
+                                            aria-label="Decrease quantity"
                                           >
-                                            {vItem?.is_parcel ? "🛍️" : "🍽️"}
+                                            <Minus size={14} />
                                           </button>
-                                          <div className="flex items-center bg-stone-100 rounded-lg border border-stone-200 p-0.5">
-                                            <button
-                                              type="button"
-                                              onClick={() => updateWaiterCartQuantity(vItem!.cartKey, -1)}
-                                              className="p-1 rounded hover:bg-white text-stone-700 transition cursor-pointer"
-                                            >
-                                              <Minus size={11} />
-                                            </button>
-                                            <span className="w-4 text-center text-xs font-black text-stone-900">{vQty}</span>
-                                            <button
-                                              type="button"
-                                              disabled={isUnavailable}
-                                              onClick={() => updateWaiterCartQuantity(vItem!.cartKey, 1)}
-                                              className="p-1 rounded hover:bg-white text-stone-700 transition disabled:opacity-40 cursor-pointer"
-                                            >
-                                              <Plus size={11} />
-                                            </button>
-                                          </div>
+                                          <span className="w-6 text-center text-xs font-black text-stone-900">{vQty}</span>
+                                          <button
+                                            type="button"
+                                            disabled={isUnavailable}
+                                            onClick={() => updateWaiterCartQuantity(vItem!.cartKey, 1)}
+                                            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-white text-stone-700 transition disabled:opacity-40 cursor-pointer"
+                                            aria-label="Increase quantity"
+                                          >
+                                            <Plus size={14} />
+                                          </button>
                                         </div>
                                       ) : (
                                         <button
                                           type="button"
                                           disabled={isUnavailable}
                                           onClick={() => addToWaiterCart(dish, posIsParcelMode, v.name, vPrice)}
-                                          className={`px-2.5 py-1 rounded-lg text-xs font-black transition cursor-pointer flex items-center gap-1 active:scale-95 ${
+                                          className={`min-h-[42px] min-w-[68px] px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-1 active:scale-95 ${
                                             isUnavailable
-                                              ? "bg-stone-100 text-stone-400 cursor-not-allowed"
+                                              ? "bg-stone-200 text-stone-400 cursor-not-allowed"
                                               : posIsParcelMode
-                                              ? "bg-purple-600 hover:bg-purple-700 text-white shadow-2xs"
-                                              : "bg-stone-900 hover:bg-orange-600 text-white shadow-2xs"
+                                              ? "bg-purple-600 hover:bg-purple-700 text-white shadow-2xs cursor-pointer"
+                                              : "bg-stone-900 hover:bg-orange-600 text-white shadow-2xs cursor-pointer"
                                           }`}
                                         >
-                                          <Plus size={11} />
+                                          <Plus size={13} />
                                           <span>{posIsParcelMode ? "Parcel" : "Add"}</span>
                                         </button>
                                       )}
@@ -1548,9 +2009,9 @@ export default function WaiterDashboard() {
                       return (
                         <div
                           key={dish.id}
-                          className={`p-3 rounded-2xl border transition flex items-center justify-between gap-3 ${
+                          className={`p-3.5 rounded-2xl border transition flex items-center justify-between gap-3 ${
                             isUnavailable
-                              ? "bg-stone-50 border-stone-200 opacity-60 cursor-not-allowed"
+                              ? "bg-stone-100/80 border-stone-200 opacity-55 cursor-not-allowed"
                               : hasParcel && !hasDineIn
                               ? "bg-purple-50/40 border-purple-300 shadow-2xs"
                               : totalQty > 0
@@ -1560,20 +2021,22 @@ export default function WaiterDashboard() {
                         >
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <p className="font-black text-xs text-stone-900 truncate">{dish.name}</p>
+                              <p className={`font-black text-sm truncate ${isUnavailable ? "text-stone-500" : "text-stone-900"}`}>
+                                {dish.name}
+                              </p>
                               {isUnavailable ? (
-                                <span className="text-[9px] bg-rose-100 text-rose-700 px-1.5 py-0.2 rounded font-bold">
+                                <span className="text-[9px] bg-rose-100 text-rose-700 border border-rose-200 px-2 py-0.5 rounded-md font-black uppercase tracking-wider">
                                   Out of Stock
                                 </span>
                               ) : (
                                 <>
                                   {hasParcel && (
-                                    <span className="text-[9px] bg-purple-100 text-purple-700 border border-purple-200 px-1.5 py-0.2 rounded font-black uppercase flex items-center gap-0.5">
+                                    <span className="text-[9px] bg-purple-100 text-purple-700 border border-purple-200 px-1.5 py-0.5 rounded font-black uppercase flex items-center gap-0.5">
                                       <ShoppingBag size={9} /> {parcelItem?.quantity} Parcel
                                     </span>
                                   )}
                                   {hasDineIn && hasParcel && (
-                                    <span className="text-[9px] bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.2 rounded font-black uppercase">
+                                    <span className="text-[9px] bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded font-black uppercase">
                                       {dineInItem?.quantity} Dine-In
                                     </span>
                                   )}
@@ -1582,7 +2045,9 @@ export default function WaiterDashboard() {
                             </div>
                             <div className="flex items-center gap-2 mt-0.5">
                               <span className="text-[10px] font-bold text-stone-400 uppercase">{dish.category}</span>
-                              <span className="text-xs font-black text-orange-600">₹{dish.price}</span>
+                              <span className={`text-xs font-black ${isUnavailable ? "text-stone-400" : "text-orange-600"}`}>
+                                ₹{dish.price}
+                              </span>
                             </div>
                           </div>
 
@@ -1591,65 +2056,41 @@ export default function WaiterDashboard() {
                             onClick={(e) => e.stopPropagation()}
                           >
                             {activeQty > 0 ? (
-                              <div className="flex items-center gap-1.5">
+                              <div className="flex items-center bg-white rounded-xl border border-stone-200 p-0.5 shadow-2xs">
                                 <button
                                   type="button"
-                                  onClick={() => toggleItemParcel(activeItem!.cartKey)}
-                                  className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition flex items-center gap-1 border cursor-pointer ${
-                                    activeItem?.is_parcel
-                                      ? "bg-purple-100 text-purple-700 border-purple-300 shadow-2xs hover:bg-purple-200"
-                                      : "bg-stone-100 text-stone-600 border-stone-200 hover:bg-stone-200"
-                                  }`}
-                                  title="Toggle Dine-In vs Parcel for this item"
+                                  onClick={() => updateWaiterCartQuantity(activeItem!.cartKey, -1)}
+                                  className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-stone-100 text-stone-700 transition cursor-pointer"
+                                  aria-label="Decrease quantity"
                                 >
-                                  <ShoppingBag size={10} />
-                                  <span>{activeItem?.is_parcel ? "Parcel" : "Dine-In"}</span>
+                                  <Minus size={14} />
                                 </button>
-
-                                <div className="flex items-center bg-white rounded-xl border border-stone-200 p-0.5 shadow-2xs">
-                                  <button
-                                    type="button"
-                                    onClick={() => updateWaiterCartQuantity(activeItem!.cartKey, -1)}
-                                    className="p-1 rounded-lg hover:bg-stone-100 text-stone-700 transition cursor-pointer"
-                                  >
-                                    <Minus size={13} />
-                                  </button>
-                                  <span className="w-5 text-center text-xs font-black text-stone-900">{activeQty}</span>
-                                  <button
-                                    type="button"
-                                    disabled={isUnavailable}
-                                    onClick={() => updateWaiterCartQuantity(activeItem!.cartKey, 1)}
-                                    className="p-1 rounded-lg hover:bg-stone-100 text-stone-700 transition disabled:opacity-40 cursor-pointer"
-                                  >
-                                    <Plus size={13} />
-                                  </button>
-                                </div>
+                                <span className="w-6 text-center text-xs font-black text-stone-900">{activeQty}</span>
+                                <button
+                                  type="button"
+                                  disabled={isUnavailable}
+                                  onClick={() => updateWaiterCartQuantity(activeItem!.cartKey, 1)}
+                                  className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-stone-100 text-stone-700 transition disabled:opacity-40 cursor-pointer"
+                                  aria-label="Increase quantity"
+                                >
+                                  <Plus size={14} />
+                                </button>
                               </div>
-                            ) : totalQty > 0 ? (
-                              <button
-                                type="button"
-                                disabled={isUnavailable}
-                                onClick={() => addToWaiterCart(dish)}
-                                className="px-2.5 py-1.5 rounded-xl text-xs font-black bg-purple-50 text-purple-700 border border-purple-200 hover:bg-purple-100 transition cursor-pointer flex items-center gap-1"
-                              >
-                                <Plus size={12} />
-                                <span>{posIsParcelMode ? "+ Add Parcel" : "+ Add Dine-In"}</span>
-                              </button>
                             ) : (
                               <button
                                 type="button"
                                 disabled={isUnavailable}
                                 onClick={() => addToWaiterCart(dish)}
-                                className={`px-3 py-1.5 rounded-xl text-xs font-black transition cursor-pointer ${
+                                className={`min-h-[44px] min-w-[74px] px-3.5 rounded-xl text-xs font-black transition flex items-center justify-center gap-1 ${
                                   isUnavailable
-                                    ? "bg-stone-100 text-stone-400 cursor-not-allowed"
+                                    ? "bg-stone-200 text-stone-400 cursor-not-allowed"
                                     : posIsParcelMode
-                                    ? "bg-purple-600 hover:bg-purple-700 text-white active:scale-95 shadow-2xs flex items-center gap-1"
-                                    : "bg-stone-900 hover:bg-orange-600 text-white active:scale-95 shadow-2xs"
+                                    ? "bg-purple-600 hover:bg-purple-700 text-white active:scale-95 shadow-2xs cursor-pointer"
+                                    : "bg-stone-900 hover:bg-orange-600 text-white active:scale-95 shadow-2xs cursor-pointer"
                                 }`}
                               >
-                                {posIsParcelMode && <ShoppingBag size={11} />}
-                                <span>+ Add</span>
+                                <Plus size={13} />
+                                <span>{posIsParcelMode ? "Parcel" : "Add"}</span>
                               </button>
                             )}
                           </div>
@@ -1658,94 +2099,22 @@ export default function WaiterDashboard() {
                     })}
                 </div>
 
-                {/* Cart Review Expandable Drawer (if items in cart) */}
-                {waiterCart.length > 0 && showCartReview && (
-                  <div className="bg-[#faf9f6] p-3 rounded-2xl border border-stone-200 space-y-2 max-h-36 overflow-y-auto mt-2">
-                    <div className="flex justify-between items-center text-[11px] font-black uppercase text-stone-500 pb-1 border-b border-stone-200/60">
-                      <span>Order Review ({waiterCart.reduce((s, i) => s + i.quantity, 0)} items)</span>
-                      <button
-                        type="button"
-                        onClick={() => setShowCartReview(false)}
-                        className="text-stone-400 hover:text-stone-700 font-bold"
-                      >
-                        Hide ▲
-                      </button>
-                    </div>
-                    {waiterCart.map((item) => (
-                      <div key={item.cartKey} className="flex items-center justify-between text-xs bg-white p-2 rounded-xl border border-stone-100 shadow-2xs">
-                        <div className="flex-1 min-w-0 pr-2">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <p className="font-black text-stone-900 truncate">{item.name}</p>
-                            {(item.variant_name || item.variantName) && (
-                              <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-black uppercase tracking-wider bg-orange-100 text-orange-800 border border-orange-200">
-                                {item.variant_name || item.variantName}
-                              </span>
-                            )}
-                          </div>
-                          <span className="text-[10px] text-stone-400 font-bold">₹{item.price} each</span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => toggleItemParcel(item.cartKey)}
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase transition border cursor-pointer ${
-                              item.is_parcel
-                                ? "bg-purple-100 text-purple-700 border-purple-300"
-                                : "bg-stone-100 text-stone-600 border-stone-200"
-                            }`}
-                          >
-                            {item.is_parcel ? "🛍️ Parcel" : "🍽️ Dine-In"}
-                          </button>
-                          <div className="flex items-center bg-stone-50 rounded-lg border border-stone-200 p-0.5">
-                            <button
-                              type="button"
-                              onClick={() => updateWaiterCartQuantity(item.cartKey, -1)}
-                              className="p-0.5 rounded text-stone-600 hover:bg-stone-200 cursor-pointer"
-                            >
-                              <Minus size={11} />
-                            </button>
-                            <span className="w-4 text-center font-black text-stone-900 text-xs">{item.quantity}</span>
-                            <button
-                              type="button"
-                              onClick={() => updateWaiterCartQuantity(item.cartKey, 1)}
-                              className="p-0.5 rounded text-stone-600 hover:bg-stone-200 cursor-pointer"
-                            >
-                              <Plus size={11} />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {/* Floating Cart & Action Bar */}
-                <div className="mt-2.5 pt-2.5 border-t border-stone-200 flex items-center justify-between gap-3">
+                {/* Review-First Sticky POS Footer Bar */}
+                <div className="pt-3 border-t border-stone-200 flex items-center justify-between gap-3 shrink-0 bg-white">
                   <div>
                     <div className="flex items-center gap-1.5">
                       <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider block">
-                        Direct Order
+                        Draft Order
                       </span>
                       {waiterCart.some((i) => i.is_parcel) && (
                         <span className="text-[9px] bg-purple-100 text-purple-700 border border-purple-200 px-1.5 py-0.2 rounded font-black uppercase">
-                          🛍️ {waiterCart.filter((i) => i.is_parcel).reduce((s, i) => s + i.quantity, 0)} Parcel
+                          {waiterCart.filter((i) => i.is_parcel).reduce((s, i) => s + i.quantity, 0)} Parcel
                         </span>
                       )}
                     </div>
-                    <p className="text-sm font-black text-stone-900 flex items-center gap-2">
-                      <span>
-                        {waiterCart.reduce((sum, i) => sum + i.quantity, 0)} items • ₹
-                        {waiterCart.reduce((sum, i) => sum + i.price * i.quantity, 0)}
-                      </span>
-                      {waiterCart.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setShowCartReview(!showCartReview)}
-                          className="text-[10px] text-orange-600 hover:underline font-bold cursor-pointer"
-                        >
-                          {showCartReview ? "Hide" : "Review"}
-                        </button>
-                      )}
+                    <p className="text-sm sm:text-base font-black text-stone-900">
+                      {waiterCart.reduce((sum, i) => sum + i.quantity, 0)} items • ₹
+                      {waiterCart.reduce((sum, i) => sum + i.price * i.quantity, 0)}
                     </p>
                   </div>
 
@@ -1754,30 +2123,253 @@ export default function WaiterDashboard() {
                       type="button"
                       onClick={() => {
                         setIsOrderingMode(false);
-                        setWaiterCart([]);
                         setShowCartReview(false);
+                        setWaiterCart([]);
+                        setExpandedNoteKeys({});
                       }}
-                      className="px-3.5 py-2.5 rounded-xl text-xs font-bold bg-stone-100 hover:bg-stone-200 text-stone-700 transition cursor-pointer"
+                      className="min-h-[44px] px-3.5 rounded-xl text-xs font-bold bg-stone-100 hover:bg-stone-200 text-stone-700 transition cursor-pointer"
                     >
                       Cancel
                     </button>
                     <button
                       type="button"
-                      onClick={handleSendToKitchen}
-                      disabled={waiterCart.length === 0 || isSubmittingPosOrder}
-                      className={`py-2.5 px-4 rounded-xl font-black text-xs uppercase tracking-wider transition shadow-md flex items-center gap-1.5 cursor-pointer ${
-                        waiterCart.length === 0 || isSubmittingPosOrder
+                      onClick={() => setShowCartReview(true)}
+                      disabled={waiterCart.length === 0}
+                      className={`min-h-[44px] px-4 sm:px-5 rounded-xl font-black text-xs uppercase tracking-wider transition shadow-md flex items-center gap-1.5 ${
+                        waiterCart.length === 0
                           ? "bg-stone-200 text-stone-400 cursor-not-allowed shadow-none"
-                          : posIsParcelMode && waiterCart.every((i) => i.is_parcel)
-                          ? "bg-purple-600 hover:bg-purple-700 text-white shadow-purple-600/25 active:scale-95"
-                          : "bg-orange-600 hover:bg-orange-700 text-white shadow-orange-600/25 active:scale-95"
+                          : "bg-orange-600 hover:bg-orange-700 text-white shadow-orange-600/25 active:scale-95 cursor-pointer"
                       }`}
                     >
-                      <Utensils size={14} />
-                      <span>{isSubmittingPosOrder ? "Sending..." : "Send to Kitchen 🚀"}</span>
+                      <span>
+                        Review Order ({waiterCart.reduce((sum, i) => sum + i.quantity, 0)})
+                      </span>
+                      <ChevronRight size={15} />
                     </button>
                   </div>
                 </div>
+
+                {/* 80%-Height Slide-Up Review Sheet */}
+                {showCartReview && (
+                  <div
+                    className="fixed inset-0 z-60 flex items-end md:items-center justify-center bg-stone-950/60 backdrop-blur-xs animate-in fade-in"
+                    onClick={() => setShowCartReview(false)}
+                  >
+                    <div
+                      className="bg-white w-full h-[80dvh] md:h-auto md:max-h-[82dvh] md:max-w-lg rounded-t-3xl md:rounded-3xl shadow-2xl border-t md:border border-stone-200 flex flex-col overflow-hidden animate-in slide-in-from-bottom-8 duration-200"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {/* Top Drag Handle */}
+                      <div className="w-12 h-1.5 rounded-full bg-stone-300 mx-auto mt-3 mb-1 shrink-0 md:hidden" />
+
+                      {/* Sheet Header */}
+                      <div className="px-5 py-3.5 border-b border-stone-100 flex items-center justify-between shrink-0 bg-[#faf9f6]">
+                        <div>
+                          <h3 className="text-base sm:text-lg font-black text-stone-900 leading-tight">
+                            Review Order •{" "}
+                            {isSelectedTableParcel
+                              ? `Parcel #${selectedTable - 100}`
+                              : `Table #${selectedTable}`}
+                          </h3>
+                          <p className="text-[11px] font-bold text-stone-500">
+                            {waiterCart.reduce((s, i) => s + i.quantity, 0)} items • Verify portions & kitchen notes
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowCartReview(false)}
+                          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full hover:bg-stone-200/70 text-stone-500 transition cursor-pointer"
+                          aria-label="Close review sheet"
+                        >
+                          <X size={20} />
+                        </button>
+                      </div>
+
+                      {/* Scrollable Cart Items with Per-Item Parcel Toggle, Stepper & Kitchen Notes */}
+                      <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#faf9f6]/60">
+                        {waiterCart.length === 0 ? (
+                          <div className="py-16 text-center space-y-3">
+                            <p className="text-xs font-bold text-stone-400 uppercase tracking-wider">
+                              Your draft order is empty
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setShowCartReview(false)}
+                              className="px-4 py-2.5 bg-stone-900 text-white rounded-xl text-xs font-black uppercase tracking-wider cursor-pointer"
+                            >
+                              Add Dishes
+                            </button>
+                          </div>
+                        ) : (
+                          waiterCart.map((item) => {
+                            const isNoteOpen = Boolean(expandedNoteKeys[item.cartKey]) || Boolean(item.notes && item.notes.trim().length > 0);
+                            const activeNoteChips = (item.notes || "")
+                              .split(",")
+                              .map((p) => p.trim().toLowerCase())
+                              .filter(Boolean);
+
+                            return (
+                              <div
+                                key={item.cartKey}
+                                className="bg-white p-3.5 rounded-2xl border border-stone-200/80 shadow-2xs space-y-2.5"
+                              >
+                                <div className="flex items-start justify-between gap-3">
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <p className="font-black text-sm text-stone-900 leading-snug">
+                                        {item.name}
+                                      </p>
+                                      {(item.variant_name || item.variantName) && (
+                                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-orange-100 text-orange-800 border border-orange-200">
+                                          {(item.variant_name || item.variantName || "").toUpperCase()}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <p className="text-[11px] text-stone-400 font-bold mt-0.5">
+                                      ₹{item.price} each
+                                    </p>
+                                  </div>
+                                  <span className="text-sm font-black text-stone-900 shrink-0">
+                                    ₹{item.price * item.quantity}
+                                  </span>
+                                </div>
+
+                                {/* Controls Row: Dine-In/Parcel Toggle + Stepper + Note Toggle */}
+                                <div className="flex items-center justify-between gap-2 pt-1">
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleItemParcel(item.cartKey)}
+                                      className={`min-h-[36px] px-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition border flex items-center gap-1 cursor-pointer ${
+                                        item.is_parcel
+                                          ? "bg-purple-100 text-purple-700 border-purple-300"
+                                          : "bg-stone-100 text-stone-700 border-stone-200"
+                                      }`}
+                                    >
+                                      {item.is_parcel ? <ShoppingBag size={12} /> : <Utensils size={12} />}
+                                      <span>{item.is_parcel ? "Parcel" : "Dine-In"}</span>
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleNoteEditor(item.cartKey)}
+                                      className={`min-h-[36px] px-2.5 rounded-xl text-[11px] font-bold transition border flex items-center gap-1 cursor-pointer ${
+                                        item.notes && item.notes.trim() !== ""
+                                          ? "bg-amber-50 text-amber-800 border-amber-300"
+                                          : "bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100"
+                                      }`}
+                                    >
+                                      <MessageSquareText size={12} />
+                                      <span>{item.notes && item.notes.trim() !== "" ? "Edit Note" : "+ Note"}</span>
+                                    </button>
+                                  </div>
+
+                                  <div className="flex items-center bg-stone-100 rounded-xl border border-stone-200 p-0.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => updateWaiterCartQuantity(item.cartKey, -1)}
+                                      className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-stone-700 hover:bg-white transition cursor-pointer"
+                                      aria-label="Decrease quantity"
+                                    >
+                                      <Minus size={14} />
+                                    </button>
+                                    <span className="w-6 text-center font-black text-stone-900 text-xs">
+                                      {item.quantity}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => updateWaiterCartQuantity(item.cartKey, 1)}
+                                      className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-stone-700 hover:bg-white transition cursor-pointer"
+                                      aria-label="Increase quantity"
+                                    >
+                                      <Plus size={14} />
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {/* Collapsible Kitchen Note Editor + Quick Chips */}
+                                {isNoteOpen && (
+                                  <div className="pt-2 border-t border-stone-100 space-y-2">
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {KITCHEN_NOTE_CHIPS.map((chip) => {
+                                        const isChipActive = activeNoteChips.includes(chip.toLowerCase());
+                                        return (
+                                          <button
+                                            key={chip}
+                                            type="button"
+                                            onClick={() => toggleQuickNoteChip(item.cartKey, chip)}
+                                            className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition border cursor-pointer ${
+                                              isChipActive
+                                                ? "bg-orange-600 text-white border-orange-600 shadow-2xs"
+                                                : "bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100"
+                                            }`}
+                                          >
+                                            {chip}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                    <input
+                                      type="text"
+                                      placeholder="Custom kitchen note (e.g. separate gravy)..."
+                                      value={item.notes || ""}
+                                      onChange={(e) => updateWaiterCartNote(item.cartKey, e.target.value)}
+                                      className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs font-medium text-stone-900 outline-none focus:bg-white focus:border-orange-500 transition"
+                                    />
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+
+                      {/* Sticky Review Sheet Footer */}
+                      <div className="p-4 border-t border-stone-200 bg-white flex items-center justify-between gap-3 shrink-0">
+                        <div>
+                          <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider block">
+                            Total to Send
+                          </span>
+                          <p className="text-lg font-black text-stone-900">
+                            ₹{waiterCart.reduce((sum, i) => sum + i.price * i.quantity, 0)}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setShowCartReview(false)}
+                            className="min-h-[44px] px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold transition cursor-pointer"
+                          >
+                            Back
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleSendToKitchen}
+                            disabled={waiterCart.length === 0 || isSubmittingPosOrder}
+                            className={`min-h-[44px] px-5 rounded-xl font-black text-xs uppercase tracking-wider transition shadow-md flex items-center gap-2 ${
+                              waiterCart.length === 0 || isSubmittingPosOrder
+                                ? "bg-stone-200 text-stone-400 cursor-not-allowed shadow-none"
+                                : "bg-orange-600 hover:bg-orange-700 text-white shadow-orange-600/25 active:scale-95 cursor-pointer"
+                            }`}
+                          >
+                            {isSubmittingPosOrder ? (
+                              <>
+                                <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                                <span>Sending...</span>
+                              </>
+                            ) : (
+                              <>
+                                <Utensils size={14} />
+                                <span>Send to Kitchen</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               <div>
@@ -1822,27 +2414,24 @@ export default function WaiterDashboard() {
                       <p className="font-bold text-xs uppercase tracking-wider">Syncing table items...</p>
                     </div>
                   ) : tableOrders.length === 0 ? (
-                    <div className="py-10 text-center space-y-3">
-                      <p className="text-stone-400 text-xs font-bold uppercase">No active dishes</p>
-                      <div className="flex items-center justify-center gap-2">
-                        <button
-                          onClick={() => {
-                            setIsOrderingMode(true);
-                            fetchMenuItems();
-                          }}
-                          className="bg-orange-600 hover:bg-orange-700 text-white px-4 py-2.5 rounded-2xl text-xs font-black transition flex items-center gap-1.5 cursor-pointer shadow-md shadow-orange-600/20 active:scale-95"
-                        >
-                          <Plus size={14} /> + Take Order
-                        </button>
-                        {activeSessionId && (
-                          <button
-                            onClick={handleClearEmptyTable}
-                            className="text-rose-600 bg-rose-50 hover:bg-rose-100 px-4 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
-                          >
-                            <Trash2 size={14} /> Clear Vacant
-                          </button>
-                        )}
+                    <div className="py-8 text-center space-y-3">
+                      <div className="w-12 h-12 rounded-2xl bg-stone-100 text-stone-400 flex items-center justify-center mx-auto">
+                        <Utensils size={20} />
                       </div>
+                      <div>
+                        <p className="text-stone-600 text-xs font-black uppercase tracking-wider">No active dishes</p>
+                        <p className="text-stone-400 text-[11px] mt-0.5">
+                          Tap Take Order below to start punching items
+                        </p>
+                      </div>
+                      {activeSessionId && (
+                        <button
+                          onClick={handleClearEmptyTable}
+                          className="min-h-[40px] text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-4 py-2 rounded-2xl text-xs font-bold transition inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Trash2 size={14} /> Clear Vacant Session
+                        </button>
+                      )}
                     </div>
                   ) : (
                     tableOrders.map((item) => {
@@ -1957,14 +2546,14 @@ export default function WaiterDashboard() {
                           setIsOrderingMode(true);
                           fetchMenuItems();
                         }}
-                        className="w-1/3 bg-stone-100 hover:bg-stone-200 text-stone-800 py-3.5 rounded-2xl font-black text-xs flex items-center justify-center gap-1.5 transition active:scale-98 cursor-pointer"
+                        className="w-1/3 min-h-[44px] bg-stone-100 hover:bg-stone-200 text-stone-800 py-3 rounded-2xl font-black text-xs flex items-center justify-center gap-1.5 transition active:scale-98 cursor-pointer"
                       >
                         <Plus size={14} />
-                        <span>+ Add</span>
+                        <span>Add</span>
                       </button>
                       <button
                         onClick={handleConfirmAndSend}
-                        className="w-2/3 bg-stone-900 hover:bg-black text-white py-3.5 rounded-2xl font-black text-xs uppercase tracking-wider shadow-md transition active:scale-98 flex items-center justify-center gap-2 cursor-pointer"
+                        className="w-2/3 min-h-[44px] bg-stone-900 hover:bg-black text-white py-3 rounded-2xl font-black text-xs uppercase tracking-wider shadow-md transition active:scale-98 flex items-center justify-center gap-2 cursor-pointer"
                       >
                         <span>Confirm & Send</span>
                         <ChevronRight size={16} />
@@ -1980,11 +2569,11 @@ export default function WaiterDashboard() {
                           setIsOrderingMode(false);
                           setWaiterCart([]);
                         }}
-                        className="w-1/3 bg-stone-100 text-stone-700 py-3 rounded-2xl font-bold text-xs hover:bg-stone-200 transition"
+                        className="w-1/3 min-h-[44px] bg-stone-100 text-stone-700 py-3 rounded-2xl font-bold text-xs hover:bg-stone-200 transition"
                       >
                         Back
                       </button>
-                      <div className="w-2/3 bg-emerald-100 border border-emerald-300 text-emerald-800 py-3 px-4 rounded-2xl font-black text-xs flex items-center justify-center gap-1.5 shadow-2xs">
+                      <div className="w-2/3 min-h-[44px] bg-emerald-100 border border-emerald-300 text-emerald-800 py-3 px-4 rounded-2xl font-black text-xs flex items-center justify-center gap-1.5 shadow-2xs">
                         <CheckCircle2 size={16} className="text-emerald-600" />
                         <span>{modalBilledMethod ? `Billed (${modalBilledMethod.toUpperCase()})` : "Bill Requested"}</span>
                       </div>
@@ -1997,7 +2586,7 @@ export default function WaiterDashboard() {
                           setIsOrderingMode(false);
                           setWaiterCart([]);
                         }}
-                        className="w-1/4 bg-stone-100 text-stone-700 py-3 rounded-2xl font-bold text-xs hover:bg-stone-200 transition cursor-pointer"
+                        className="w-1/4 min-h-[44px] bg-stone-100 text-stone-700 py-3 rounded-2xl font-bold text-xs hover:bg-stone-200 transition cursor-pointer"
                       >
                         Back
                       </button>
@@ -2006,14 +2595,14 @@ export default function WaiterDashboard() {
                           setIsOrderingMode(true);
                           fetchMenuItems();
                         }}
-                        className="w-2/5 bg-stone-900 hover:bg-black text-white py-3 rounded-2xl font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition"
+                        className="w-2/5 min-h-[44px] bg-stone-900 hover:bg-black text-white py-3 rounded-2xl font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition"
                       >
                         <Plus size={15} />
-                        <span>+ Take Order</span>
+                        <span>Take Order</span>
                       </button>
                       <button
                         onClick={() => setShowPaymentModal(true)}
-                        className="w-2/5 bg-orange-600 hover:bg-orange-700 text-white py-3 rounded-2xl font-black text-xs shadow-md shadow-orange-600/20 flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition"
+                        className="w-2/5 min-h-[44px] bg-orange-600 hover:bg-orange-700 text-white py-3 rounded-2xl font-black text-xs shadow-md shadow-orange-600/20 flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition"
                       >
                         <Receipt size={16} />
                         <span>Request Bill</span>
@@ -2027,7 +2616,7 @@ export default function WaiterDashboard() {
                           setIsOrderingMode(false);
                           setWaiterCart([]);
                         }}
-                        className="w-1/3 bg-stone-100 text-stone-700 py-3 rounded-2xl font-bold text-xs hover:bg-stone-200 transition"
+                        className="w-1/3 min-h-[44px] bg-stone-100 text-stone-700 py-3 rounded-2xl font-bold text-xs hover:bg-stone-200 transition cursor-pointer"
                       >
                         Back
                       </button>
@@ -2036,10 +2625,10 @@ export default function WaiterDashboard() {
                           setIsOrderingMode(true);
                           fetchMenuItems();
                         }}
-                        className="w-2/3 bg-orange-600 hover:bg-orange-700 text-white py-3 rounded-2xl font-black text-xs shadow-md shadow-orange-600/20 flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition"
+                        className="w-2/3 min-h-[44px] bg-orange-600 hover:bg-orange-700 text-white py-3 rounded-2xl font-black text-xs shadow-md shadow-orange-600/20 flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition"
                       >
                         <Plus size={16} />
-                        <span>+ Take Order</span>
+                        <span>Take Order</span>
                       </button>
                     </div>
                   ) : null}

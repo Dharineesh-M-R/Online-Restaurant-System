@@ -43,3 +43,50 @@ export function getApiUrl(): string {
 
   return "http://localhost:5000";
 }
+
+export function formatCustomerPhone(phone?: string | null): string {
+  if (!phone) return "";
+  const trimmed = phone.trim();
+  if (!trimmed) return "";
+  const digits = trimmed.replace(/\D/g, "");
+  if (digits.length === 10) {
+    return `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`;
+  }
+  return trimmed;
+}
+
+export function getOrCreateDeviceId(): string {
+  if (typeof window === "undefined") return "";
+  const storageKey = "foodie_device_id";
+  let deviceId = localStorage.getItem(storageKey);
+  if (!deviceId) {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      deviceId = crypto.randomUUID();
+    } else {
+      deviceId = `dev_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`;
+    }
+    localStorage.setItem(storageKey, deviceId);
+  }
+  return deviceId;
+}
+
+export function sortMenuItems<
+  T extends {
+    is_available?: boolean;
+    isAvailable?: boolean;
+    recent_sales_count?: number;
+    name: string;
+  }
+>(items: T[]): T[] {
+  return [...items].sort((a, b) => {
+    const aAvail = (a.is_available ?? a.isAvailable ?? true) !== false;
+    const bAvail = (b.is_available ?? b.isAvailable ?? true) !== false;
+    if (aAvail !== bAvail) return aAvail ? -1 : 1;
+
+    const aSales = Number(a.recent_sales_count ?? 0);
+    const bSales = Number(b.recent_sales_count ?? 0);
+    if (bSales !== aSales) return bSales - aSales;
+
+    return (a.name || "").localeCompare(b.name || "");
+  });
+}

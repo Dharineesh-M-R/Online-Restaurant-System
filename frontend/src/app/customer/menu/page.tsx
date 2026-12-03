@@ -24,7 +24,8 @@ import {
 import Link from "next/link";
 import { useCart } from "@/context/CartContext";
 import { Dish } from "@/types/cart";
-import { getApiUrl } from "@/lib/utils";
+import { getApiUrl, sortMenuItems } from "@/lib/utils";
+import { PollGuard } from "@/lib/pollGuard";
 
 function DishImage({
   src,
@@ -236,20 +237,27 @@ export default function MenuPage() {
   };
 
   useEffect(() => {
+    const menuGuard = new PollGuard();
     const fetchMenuData = async () => {
+      const token = menuGuard.beginPoll(true);
+      if (token === null) return;
       try {
-        const apiUrl =
-          getApiUrl();
+        const apiUrl = getApiUrl();
 
-        const categoryRes = await fetch(`${apiUrl}/menu/categories`);
+        const [categoryRes, menuRes] = await Promise.all([
+          fetch(`${apiUrl}/menu/categories`, { cache: "no-store" }),
+          fetch(`${apiUrl}/menu/items`, { cache: "no-store" }),
+        ]);
         if (!categoryRes.ok) throw new Error("Failed to fetch categories");
-        const categoryData = await categoryRes.json();
+        if (!menuRes.ok) throw new Error("Failed to fetch menu items");
+        const [categoryData, menuData] = await Promise.all([
+          categoryRes.json(),
+          menuRes.json(),
+        ]);
+        if (!menuGuard.shouldApply(token, true)) return;
+
         const categoryNames = categoryData.categories.map((c: any) => c.name);
         setCategories(["All", ...categoryNames]);
-
-        const menuRes = await fetch(`${apiUrl}/menu/items`);
-        if (!menuRes.ok) throw new Error("Failed to fetch menu items");
-        const menuData = await menuRes.json();
         setDishes(menuData.menuItems);
       } catch (error) {
         console.error("Error fetching menu:", error);
@@ -261,7 +269,10 @@ export default function MenuPage() {
 
     fetchMenuData();
     const interval = setInterval(fetchMenuData, 6000);
-    return () => clearInterval(interval);
+    return () => {
+      menuGuard.invalidate();
+      clearInterval(interval);
+    };
   }, []);
 
   // Sync category from URL parameter (e.g. ?category=Desserts for upsells)
@@ -282,19 +293,21 @@ export default function MenuPage() {
     return dish.category?.toLowerCase().includes("non veg") ? "non_veg" : "veg";
   };
 
-  const filteredDishes = dishes.filter((dish) => {
-    const matchesSearch =
-      dish.name.toLowerCase().includes(search.toLowerCase()) ||
-      (dish.description && dish.description.toLowerCase().includes(search.toLowerCase()));
-    
-    const matchesCategory =
-      selectedCategory === "All" || dish.category === selectedCategory;
+  const filteredDishes = sortMenuItems(
+    dishes.filter((dish) => {
+      const matchesSearch =
+        dish.name.toLowerCase().includes(search.toLowerCase()) ||
+        (dish.description && dish.description.toLowerCase().includes(search.toLowerCase()));
+      
+      const matchesCategory =
+        selectedCategory === "All" || dish.category === selectedCategory;
 
-    const dietary = getDishDietary(dish);
-    const matchesVeg = !vegOnly || dietary === "veg";
+      const dietary = getDishDietary(dish);
+      const matchesVeg = !vegOnly || dietary === "veg";
 
-    return matchesSearch && matchesCategory && matchesVeg;
-  });
+      return matchesSearch && matchesCategory && matchesVeg;
+    })
+  );
 
   const getCategoryCount = (cat: string) => {
     return dishes.filter((dish) => {

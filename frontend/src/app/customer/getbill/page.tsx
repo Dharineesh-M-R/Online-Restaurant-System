@@ -23,11 +23,13 @@ import {
   ChevronRight,
   Star,
   Heart,
+  Phone,
 } from "lucide-react";
 import { useCart } from "@/context/CartContext";
+import { formatCustomerPhone, getApiUrl } from "@/lib/utils";
 
 export default function BillPage() {
-  const { placedServes, isLoaded, tableNumber, sessionId, sessionStatus } = useCart();
+  const { placedServes, isLoaded, tableNumber, sessionId, sessionStatus, customerPhone, markSessionBilled } = useCart();
 
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [isRequestingLocal, setIsRequestingLocal] = useState(false);
@@ -39,7 +41,7 @@ export default function BillPage() {
   const [feedbackTags, setFeedbackTags] = useState<string[]>([]);
   const [isSubmittingFeedback, setIsSubmittingFeedback] = useState(false);
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+  const apiUrl = getApiUrl();
 
   // Check if feedback already submitted for this session
   useEffect(() => {
@@ -134,6 +136,7 @@ export default function BillPage() {
       });
 
       if (!res.ok) throw new Error("Failed to request bill on backend");
+      markSessionBilled(method);
     } catch (err) {
       console.error("Error requesting bill:", err);
       alert("Failed to request bill. Please check your connection.");
@@ -387,6 +390,12 @@ export default function BillPage() {
                 <p className="text-[10px] font-bold text-stone-400 uppercase tracking-widest mt-0.5">
                   Live Table Summary
                 </p>
+                {customerPhone && customerPhone.trim() !== "" && (
+                  <div className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-stone-200/80 text-[11px] font-bold text-stone-700 shadow-2xs">
+                    <Phone size={11} className="text-orange-600 shrink-0" />
+                    <span>Guest Mobile: {formatCustomerPhone(customerPhone)}</span>
+                  </div>
+                )}
               </div>
 
               {/* Items Breakdown by Serve Round */}

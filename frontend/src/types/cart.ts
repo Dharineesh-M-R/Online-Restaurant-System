@@ -22,6 +22,8 @@ export interface Dish {
   prepTimeMins?: number;
   variants?: DishVariant[];
   isAvailable?: boolean;
+  is_available?: boolean;
+  recent_sales_count?: number;
 }
 
 export interface CartItem {
@@ -47,11 +49,24 @@ export interface PlacedServe {
   sessionId: string;
 }
 
+export interface SessionConflict {
+  conflict: boolean;
+  activeTableNumber: number;
+  activeSessionId: string;
+  hasPlacedOrders: boolean;
+  requestedTableNumber: number;
+}
+
 export interface CartContextType {
   cart: CartItem[];
   sessionId: string | null;
   tableNumber: string | null;
   tabName?: string;
+  customerPhone: string | null;
+  sessionConflict: SessionConflict | null;
+  isSwitchingTable: boolean;
+  switchTable: () => Promise<void>;
+  clearSessionConflict: () => void;
   addToCart: (
     dish: Dish,
     isParcel?: boolean,
@@ -70,8 +85,9 @@ export interface CartContextType {
   isLoaded: boolean;
   serveCount: number;
   placedServes: PlacedServe[];
-  placeCurrentOrder: () => void;
+  placeCurrentOrder: (customerPhone?: string) => void;
   cancelSession: () => Promise<void>;
+  markSessionBilled: (method: string) => void;
   sessionStatus: string | null;
   outOfStockAlerts: string[];
   dismissOutOfStockAlert: (dishName: string) => void;

@@ -20,7 +20,8 @@ import {
   Clock,
 } from "lucide-react";
 import Link from "next/link";
-import { getApiUrl } from "@/lib/utils";
+import { getApiUrl, sortMenuItems } from "@/lib/utils";
+import { PollGuard } from "@/lib/pollGuard";
 
 interface Variant {
   name: string;
@@ -44,6 +45,8 @@ interface MenuItem {
   prepTimeMins?: number;
   variants?: Variant[];
   isAvailable?: boolean;
+  is_available?: boolean;
+  recent_sales_count?: number;
 }
 
 function DishImage({
@@ -154,29 +157,30 @@ export default function PublicViewOnlyMenuPage() {
   }, [isCategoryOpen]);
 
   useEffect(() => {
+    const menuGuard = new PollGuard();
     const fetchMenuData = async () => {
+      const token = menuGuard.beginPoll(true);
+      if (token === null) return;
       try {
         const apiUrl = getApiUrl();
 
         const [catRes, menuRes] = await Promise.all([
-          fetch(`${apiUrl}/menu/categories`),
-          fetch(`${apiUrl}/menu/items`),
+          fetch(`${apiUrl}/menu/categories`, { cache: "no-store" }),
+          fetch(`${apiUrl}/menu/items`, { cache: "no-store" }),
         ]);
 
-        if (catRes.ok) {
-          const catData = await catRes.json();
+        const catData = catRes.ok ? await catRes.json() : null;
+        if (!menuRes.ok) throw new Error("Failed to load menu items");
+        const menuData = await menuRes.json();
+        if (!menuGuard.shouldApply(token, true)) return;
+
+        if (catData) {
           const names = Array.isArray(catData.categories)
             ? catData.categories.map((c: any) => c.name)
             : [];
           setCategories(["All", ...names]);
         }
-
-        if (menuRes.ok) {
-          const menuData = await menuRes.json();
-          setDishes(menuData.menuItems || []);
-        } else {
-          throw new Error("Failed to load menu items");
-        }
+        setDishes(menuData.menuItems || []);
       } catch (err: any) {
         console.error("Error fetching public menu:", err);
         setError("Failed to load the menu. Please try again later.");
@@ -187,7 +191,10 @@ export default function PublicViewOnlyMenuPage() {
 
     fetchMenuData();
     const interval = setInterval(fetchMenuData, 10000);
-    return () => clearInterval(interval);
+    return () => {
+      menuGuard.invalidate();
+      clearInterval(interval);
+    };
   }, []);
 
   // Sync category from URL parameter (e.g. ?category=Desserts)
@@ -208,19 +215,21 @@ export default function PublicViewOnlyMenuPage() {
     return dish.category?.toLowerCase().includes("non veg") ? "non_veg" : "veg";
   };
 
-  const filteredDishes = dishes.filter((dish) => {
-    const matchesSearch =
-      dish.name.toLowerCase().includes(search.toLowerCase()) ||
-      (dish.description && dish.description.toLowerCase().includes(search.toLowerCase()));
+  const filteredDishes = sortMenuItems(
+    dishes.filter((dish) => {
+      const matchesSearch =
+        dish.name.toLowerCase().includes(search.toLowerCase()) ||
+        (dish.description && dish.description.toLowerCase().includes(search.toLowerCase()));
 
-    const matchesCategory =
-      selectedCategory === "All" || dish.category === selectedCategory;
+      const matchesCategory =
+        selectedCategory === "All" || dish.category === selectedCategory;
 
-    const dietary = getDishDietary(dish);
-    const matchesVeg = !vegOnly || dietary === "veg";
+      const dietary = getDishDietary(dish);
+      const matchesVeg = !vegOnly || dietary === "veg";
 
-    return matchesSearch && matchesCategory && matchesVeg;
-  });
+      return matchesSearch && matchesCategory && matchesVeg;
+    })
+  );
 
   const getCategoryCount = (cat: string) => {
     return dishes.filter((dish) => {

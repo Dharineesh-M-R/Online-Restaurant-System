@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -37,13 +37,21 @@ export default function CartPage() {
     placeCurrentOrder,
     tableNumber,
     sessionId,
+    customerPhone,
   } = useCart();
 
   const [phoneNumber, setPhoneNumber] = useState("");
+  const [hasEditedPhone, setHasEditedPhone] = useState(false);
   const [showPopup, setShowPopup] = useState(false);
   const [isOrdering, setIsOrdering] = useState(false);
 
   const redirectTimer = useRef<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    if (customerPhone && !hasEditedPhone) {
+      setPhoneNumber(customerPhone);
+    }
+  }, [customerPhone, hasEditedPhone]);
 
   const isParcel = Number(tableNumber) > 100;
 
@@ -69,7 +77,8 @@ export default function CartPage() {
     if (isOrdering || cart.length === 0) return;
     setIsOrdering(true);
 
-    placeCurrentOrder();
+    const trimmedPhone = phoneNumber.trim();
+    placeCurrentOrder(trimmedPhone.length > 0 ? trimmedPhone : undefined);
     setShowPopup(true);
 
     redirectTimer.current = setTimeout(() => {
@@ -358,7 +367,10 @@ export default function CartPage() {
                   placeholder="Enter 10-digit mobile number for SMS alerts"
                   className="bg-transparent text-xs font-medium w-full outline-none text-stone-900"
                   value={phoneNumber}
-                  onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, ""))}
+                  onChange={(e) => {
+                    setHasEditedPhone(true);
+                    setPhoneNumber(e.target.value.replace(/\D/g, ""));
+                  }}
                   maxLength={10}
                 />
               </div>

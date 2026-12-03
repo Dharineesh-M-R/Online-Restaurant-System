@@ -23,9 +23,11 @@ router.get("/billing/history", async (req, res) => {
       .from("orders")
       .select(`
         id, total_amount, original_amount, discount_amount, created_at, serve_count,
+        customer_phone,
         waiter_id,
         staff:waiter_id ( id, name, employee_id ),
         tables ( table_number ),
+        table_sessions ( customer_phone ),
         payments ( payment_method, payment_status ),
         order_serves (
           order_items (
@@ -41,6 +43,7 @@ router.get("/billing/history", async (req, res) => {
         .from("orders")
         .select(`
           id, total_amount, original_amount, discount_amount, created_at, serve_count,
+          customer_phone,
           tables ( table_number ),
           payments ( payment_method, payment_status )
         `)
@@ -54,6 +57,7 @@ router.get("/billing/history", async (req, res) => {
 
     const formattedOrders = (ordersData || []).map((order) => {
       const paymentInfo = Array.isArray(order.payments) ? order.payments[0] : order.payments;
+      const guestPhone = order.customer_phone || order.table_sessions?.customer_phone || null;
 
       const chefSet = new Set();
       order.order_serves?.forEach((serve) => {
@@ -77,6 +81,8 @@ router.get("/billing/history", async (req, res) => {
         serveCount: order.serve_count,
         waiterName: order.staff?.name || "Unassigned",
         waiterEmployeeId: order.staff?.employee_id || null,
+        customerPhone: guestPhone,
+        customer_phone: guestPhone,
         chefs: Array.from(chefSet)
       };
     });

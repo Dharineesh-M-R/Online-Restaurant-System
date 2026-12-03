@@ -4,20 +4,26 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { ShoppingBag, Loader2, ArrowLeft, Sparkles, Clock, CheckCircle2 } from "lucide-react";
 import Link from "next/link";
+import { getApiUrl } from "@/lib/utils";
+import { PollGuard } from "@/lib/pollGuard";
 
 export default function ParcelSelectionPage() {
   const [availableTokens, setAvailableTokens] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+  const apiUrl = getApiUrl();
 
   useEffect(() => {
+    const parcelGuard = new PollGuard();
     const fetchParcels = async () => {
+      const token = parcelGuard.beginPoll(true);
+      if (token === null) return;
       try {
-        const res = await fetch(`${apiUrl}/sessions/available-parcels`);
+        const res = await fetch(`${apiUrl}/sessions/available-parcels`, { cache: "no-store" });
         if (res.ok) {
           const data = await res.json();
+          if (!parcelGuard.shouldApply(token, true)) return;
           setAvailableTokens(data.parcels);
         }
       } catch (err) {
@@ -29,7 +35,10 @@ export default function ParcelSelectionPage() {
 
     fetchParcels();
     const interval = setInterval(fetchParcels, 3000);
-    return () => clearInterval(interval);
+    return () => {
+      parcelGuard.invalidate();
+      clearInterval(interval);
+    };
   }, [apiUrl]);
 
   const selectToken = (tokenNumber: number) => {
