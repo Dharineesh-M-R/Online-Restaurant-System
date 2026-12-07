@@ -32,6 +32,7 @@ import Link from "next/link";
 import StaffRouteGuard from "@/components/StaffRouteGuard";
 import { formatCustomerPhone, getApiUrl } from "@/lib/utils";
 import { PollGuard } from "@/lib/pollGuard";
+import { getStaffAuth, clearStaffAuth } from "@/lib/staffAuth";
 
 interface OrderItem {
   name: string;
@@ -134,8 +135,8 @@ export default function BillingDashboard() {
   const [userRole, setUserRole] = useState<string | null>(null);
 
   useEffect(() => {
-    const role = localStorage.getItem("staff_role");
-    if (role) setUserRole(role);
+    const auth = getStaffAuth();
+    if (auth?.role) setUserRole(auth.role);
   }, []);
 
   const fetchTables = async (force = false) => {
@@ -324,7 +325,7 @@ export default function BillingDashboard() {
   };
 
   const handleLogout = () => {
-    localStorage.clear();
+    clearStaffAuth();
     router.push("/login");
   };
 

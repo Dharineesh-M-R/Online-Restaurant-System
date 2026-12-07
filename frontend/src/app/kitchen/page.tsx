@@ -25,6 +25,7 @@ import { useRouter } from "next/navigation";
 import StaffRouteGuard from "@/components/StaffRouteGuard";
 import { getApiUrl } from "@/lib/utils";
 import { PollGuard } from "@/lib/pollGuard";
+import { getStaffAuth, clearStaffAuth } from "@/lib/staffAuth";
 
 interface KitchenItem {
   id: string;
@@ -93,13 +94,11 @@ export default function KitchenDashboard() {
 
   // Load current logged-in Chef details
   useEffect(() => {
-    const staffId = localStorage.getItem("staff_id") || "";
-    const staffDbId = localStorage.getItem("staff_db_id") || "";
-    const staffName = localStorage.getItem("staff_name") || "Kitchen Staff";
+    const auth = getStaffAuth();
     setCurrentChef({
-      id: staffDbId,
-      name: staffName,
-      employeeId: staffId,
+      id: auth?.dbId || "",
+      name: auth?.name || "Kitchen Staff",
+      employeeId: auth?.employeeId || "",
     });
   }, []);
 
@@ -378,7 +377,7 @@ export default function KitchenDashboard() {
   };
 
   const handleLogout = () => {
-    localStorage.clear();
+    clearStaffAuth();
     router.push("/login");
   };
 

@@ -13,6 +13,7 @@ import managementRoutes from "./routes/management.js";
 import attendanceRoutes from "./routes/attendance.js";
 import feedbackRoutes from "./routes/feedback.js";
 import floorRoutes from "./routes/floor.js";
+import demoRoutes from "./routes/demo.js";
 
 dotenv.config();
 
@@ -79,6 +80,7 @@ app.use("/management/floor", floorRoutes);
 app.use("/management/hr", attendanceRoutes);
 app.use("/management", managementRoutes);
 app.use("/feedback", feedbackRoutes);
+app.use("/demo", demoRoutes);
 
 const PORT = process.env.PORT || 5000;
 

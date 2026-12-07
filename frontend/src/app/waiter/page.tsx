@@ -41,6 +41,7 @@ import { useRouter } from "next/navigation";
 import StaffRouteGuard from "@/components/StaffRouteGuard";
 import { getApiUrl, sortMenuItems } from "@/lib/utils";
 import { PollGuard } from "@/lib/pollGuard";
+import { getStaffAuth, clearStaffAuth } from "@/lib/staffAuth";
 
 interface ReadyItem {
   id: string;
@@ -228,13 +229,11 @@ export default function WaiterDashboard() {
 
   // Load current logged-in Waiter details
   useEffect(() => {
-    const staffId = localStorage.getItem("staff_id") || "";
-    const staffDbId = localStorage.getItem("staff_db_id") || "";
-    const staffName = localStorage.getItem("staff_name") || "Waiter Staff";
+    const auth = getStaffAuth();
     setCurrentStaff({
-      id: staffDbId,
-      name: staffName,
-      employeeId: staffId,
+      id: auth?.dbId || "",
+      name: auth?.name || "Waiter Staff",
+      employeeId: auth?.employeeId || "",
     });
   }, []);
 
@@ -660,7 +659,7 @@ export default function WaiterDashboard() {
       tasksGuardRef.current.endMutation(cooldown);
     };
     try {
-      const waiterDbId = currentStaff?.id || localStorage.getItem("staff_db_id") || null;
+      const waiterDbId = currentStaff?.id || getStaffAuth()?.dbId || null;
       const res = await fetch(`${apiUrl}/admin/waiter/place-order`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -957,8 +956,9 @@ export default function WaiterDashboard() {
 
   const claimTable = async (e: React.MouseEvent, tableNumber: number) => {
     e.stopPropagation();
-    const waiterId = currentStaff?.id || localStorage.getItem("staff_db_id") || "";
-    const employeeId = currentStaff?.employeeId || localStorage.getItem("staff_id") || "";
+    const auth = getStaffAuth();
+    const waiterId = currentStaff?.id || auth?.dbId || "";
+    const employeeId = currentStaff?.employeeId || auth?.employeeId || "";
     if (!waiterId && !employeeId) {
       alert("Staff profile not found. Please sign in again.");
       return;
@@ -1063,7 +1063,7 @@ export default function WaiterDashboard() {
   };
 
   const handleLogout = () => {
-    localStorage.clear();
+    clearStaffAuth();
     router.push("/login");
   };
 
