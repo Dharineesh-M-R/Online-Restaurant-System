@@ -19,6 +19,7 @@ import {
   LayoutDashboard,
 } from "lucide-react";
 import { getApiUrl } from "@/lib/utils";
+import { getStaffAuth, clearStaffAuth } from "@/lib/staffAuth";
 
 interface StaffRouteGuardProps {
   children: ReactNode;
@@ -55,7 +56,7 @@ export default function StaffRouteGuard({
         });
 
         if (res.status === 404 || res.status === 401 || res.status === 403) {
-          localStorage.clear();
+          clearStaffAuth();
           setStatus("deactivated");
           return false;
         }
@@ -63,7 +64,7 @@ export default function StaffRouteGuard({
         if (res.ok) {
           const json = await res.json();
           if (json.is_active === false) {
-            localStorage.clear();
+            clearStaffAuth();
             setStatus("deactivated");
             return false;
           }
@@ -79,26 +80,22 @@ export default function StaffRouteGuard({
   );
 
   const checkAuth = useCallback(async () => {
-    const role = localStorage.getItem("staff_role");
-    const expiry = localStorage.getItem("staff_expiry");
-    const employeeId = localStorage.getItem("staff_id") || "";
-    const dbId = localStorage.getItem("staff_db_id") || "";
-    const name = localStorage.getItem("staff_name") || "Staff Member";
+    const auth = getStaffAuth();
     const now = new Date().getTime();
 
     // 1. Missing or Expired Shift Session
-    if (!role || !expiry || now > parseInt(expiry, 10)) {
-      localStorage.clear();
+    if (!auth || !auth.expiry || now > auth.expiry) {
+      clearStaffAuth();
       setStaff(null);
       setStatus("unauthenticated");
       return;
     }
 
     const currentStaff: StoredStaff = {
-      role: role.toLowerCase(),
-      name,
-      employeeId,
-      dbId,
+      role: auth.role.toLowerCase(),
+      name: auth.name,
+      employeeId: auth.employeeId,
+      dbId: auth.dbId,
     };
     setStaff(currentStaff);
 
@@ -110,7 +107,7 @@ export default function StaffRouteGuard({
     }
 
     // 3. Verify Active Status with Backend
-    const lookupId = dbId || employeeId;
+    const lookupId = auth.dbId || auth.employeeId;
     if (lookupId) {
       setIsVerifying(true);
       const isActive = await verifyActiveWithBackend(lookupId);
@@ -126,7 +123,8 @@ export default function StaffRouteGuard({
 
     // Re-verify on window focus so deactivations in the Roster kick in immediately
     const handleFocus = () => {
-      const lookupId = localStorage.getItem("staff_db_id") || localStorage.getItem("staff_id");
+      const auth = getStaffAuth();
+      const lookupId = auth?.dbId || auth?.employeeId;
       if (lookupId) {
         verifyActiveWithBackend(lookupId);
       }
@@ -137,7 +135,7 @@ export default function StaffRouteGuard({
   }, [checkAuth, verifyActiveWithBackend]);
 
   const handleLogout = () => {
-    localStorage.clear();
+    clearStaffAuth();
     router.push("/login");
   };
 

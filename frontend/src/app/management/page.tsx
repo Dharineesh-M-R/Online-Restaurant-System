@@ -23,6 +23,7 @@ import StaffRoster from "./components/StaffRoster";
 import GuestFeedback from "./components/GuestFeedback";
 import TableManager from "./components/TableManager";
 import StaffRouteGuard from "@/components/StaffRouteGuard";
+import { clearStaffAuth } from "@/lib/staffAuth";
 
 const NAV_ITEMS = [
   { id: "billing", icon: Receipt, label: "Billing & Revenue", shortTitle: "Billing History & Financials" },
@@ -54,7 +55,7 @@ export default function ManagementDashboard() {
   };
 
   const handleLogout = () => {
-    localStorage.clear();
+    clearStaffAuth();
     router.push("/login");
   };
 
