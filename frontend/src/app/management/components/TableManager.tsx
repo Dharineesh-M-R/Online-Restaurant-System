@@ -23,6 +23,12 @@ import {
   UtensilsCrossed,
 } from "lucide-react";
 import { getApiUrl } from "@/lib/utils";
+import {
+  isDemoMode,
+  getDemoHeaders,
+  notifyDemoReadOnly,
+  handleDemoReadOnlyResponse,
+} from "@/lib/staffAuth";
 import { PollGuard } from "@/lib/pollGuard";
 
 interface DiningZone {
@@ -204,14 +210,20 @@ export default function TableManager() {
   // 3. Zone Operations
   const handleCreateZone = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isDemoMode()) {
+      notifyDemoReadOnly();
+      return;
+    }
     if (!newZoneName.trim()) return;
 
     try {
       const res = await fetch(`${apiUrl}/management/floor/zones`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify({ name: newZoneName.trim(), color: newZoneColor }),
       });
+
+      if (await handleDemoReadOnlyResponse(res)) return;
 
       if (res.ok) {
         setNewZoneName("");
@@ -227,14 +239,20 @@ export default function TableManager() {
   };
 
   const handleUpdateZone = async (id: string) => {
+    if (isDemoMode()) {
+      notifyDemoReadOnly();
+      return;
+    }
     if (!editZoneName.trim()) return;
 
     try {
       const res = await fetch(`${apiUrl}/management/floor/zones/${id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify({ name: editZoneName.trim(), color: editZoneColor }),
       });
+
+      if (await handleDemoReadOnlyResponse(res)) return;
 
       if (res.ok) {
         setEditingZoneId(null);
@@ -249,6 +267,10 @@ export default function TableManager() {
   };
 
   const handleDeleteZone = async (id: string, name: string) => {
+    if (isDemoMode()) {
+      notifyDemoReadOnly();
+      return;
+    }
     if (!confirm(`Are you sure you want to delete zone "${name}"? Any tables in this zone will become "Unassigned".`)) {
       return;
     }
@@ -256,7 +278,10 @@ export default function TableManager() {
     try {
       const res = await fetch(`${apiUrl}/management/floor/zones/${id}`, {
         method: "DELETE",
+        headers: { ...getDemoHeaders() },
       });
+
+      if (await handleDemoReadOnlyResponse(res)) return;
 
       if (res.ok) {
         if (selectedZoneFilter === id) setSelectedZoneFilter("all");
@@ -273,6 +298,10 @@ export default function TableManager() {
   // 4. Table Operations
   const handleAddTable = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isDemoMode()) {
+      notifyDemoReadOnly();
+      return;
+    }
     const tableNum = parseInt(newTableNum, 10);
     if (!tableNum || tableNum <= 0) {
       alert("Please enter a valid table number (1-100)");
@@ -283,7 +312,7 @@ export default function TableManager() {
     try {
       const res = await fetch(`${apiUrl}/management/floor/tables`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify({
           table_type: "dine_in",
           table_number: tableNum,
@@ -310,11 +339,15 @@ export default function TableManager() {
   };
 
   const handleBatchParcelTokens = async (count: number) => {
+    if (isDemoMode()) {
+      notifyDemoReadOnly();
+      return;
+    }
     setIsAddingTokens(true);
     try {
       const res = await fetch(`${apiUrl}/management/floor/tables`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify({
           table_type: "parcel",
           batchCount: count,
@@ -335,6 +368,10 @@ export default function TableManager() {
   };
 
   const handleToggleTableActive = async (table: TableRecord) => {
+    if (isDemoMode()) {
+      notifyDemoReadOnly();
+      return;
+    }
     const nextActive = !table.is_active;
     tableGuardRef.current.beginMutation();
     setTables((prev) =>
@@ -343,15 +380,16 @@ export default function TableManager() {
     try {
       const res = await fetch(`${apiUrl}/management/floor/tables/${table.id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify({ is_active: nextActive }),
       });
 
+      const isDemoBlocked = await handleDemoReadOnlyResponse(res);
       if (!res.ok) {
         setTables((prev) =>
           prev.map((t) => (t.id === table.id ? { ...t, is_active: table.is_active } : t))
         );
-        alert("Failed to toggle table status");
+        if (!isDemoBlocked) alert("Failed to toggle table status");
       }
     } catch {
       setTables((prev) =>
@@ -372,17 +410,23 @@ export default function TableManager() {
   const handleSaveTableEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingTable) return;
+    if (isDemoMode()) {
+      notifyDemoReadOnly();
+      return;
+    }
 
     setIsSubmittingEdit(true);
     try {
       const res = await fetch(`${apiUrl}/management/floor/tables/${editingTable.id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify({
           zone_id: editTableZoneId || null,
           capacity: editTableCapacity,
         }),
       });
+
+      if (await handleDemoReadOnlyResponse(res)) return;
 
       if (res.ok) {
         setEditingTable(null);
@@ -399,6 +443,10 @@ export default function TableManager() {
   };
 
   const handleDeleteTable = async (table: TableRecord) => {
+    if (isDemoMode()) {
+      notifyDemoReadOnly();
+      return;
+    }
     const isParcel = table.table_type === "parcel";
     const label = isParcel ? `Parcel Token #${table.table_number - 100}` : `Table #${table.table_number}`;
 
@@ -407,7 +455,10 @@ export default function TableManager() {
     try {
       const res = await fetch(`${apiUrl}/management/floor/tables/${table.id}`, {
         method: "DELETE",
+        headers: { ...getDemoHeaders() },
       });
+
+      if (await handleDemoReadOnlyResponse(res)) return;
 
       if (res.ok) {
         await fetchData();

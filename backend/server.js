@@ -13,7 +13,8 @@ import managementRoutes from "./routes/management.js";
 import attendanceRoutes from "./routes/attendance.js";
 import feedbackRoutes from "./routes/feedback.js";
 import floorRoutes from "./routes/floor.js";
-import demoRoutes from "./routes/demo.js";
+import demoRoutes, { purgeDemoRecords } from "./routes/demo.js";
+import { blockDemoWrites } from "./middleware/demoGuard.js";
 
 dotenv.config();
 
@@ -45,7 +46,7 @@ app.use((req, res, next) => {
     res.header("Access-Control-Allow-Origin", "*");
   }
 
-  res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization, bypass-tunnel-reminder, x-device-id");
+  res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization, bypass-tunnel-reminder, x-device-id, x-demo-mode, x-staff-employee-id");
   res.header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
   res.header("Access-Control-Allow-Private-Network", "true");
   res.header("Access-Control-Allow-Credentials", "true");
@@ -76,11 +77,22 @@ app.use("/admin/kitchen", kitchenRoutes);
 app.use("/admin/waiter", waiterRoutes);
 app.use("/admin/auth", authRoutes);
 app.use("/auth", authRoutes);
-app.use("/management/floor", floorRoutes);
-app.use("/management/hr", attendanceRoutes);
-app.use("/management", managementRoutes);
+app.use("/management/floor", blockDemoWrites, floorRoutes);
+app.use("/management/hr", blockDemoWrites, attendanceRoutes);
+app.use("/management", blockDemoWrites, managementRoutes);
+app.use("/feedback/management", blockDemoWrites);
 app.use("/feedback", feedbackRoutes);
 app.use("/demo", demoRoutes);
+
+const DEMO_PURGE_INTERVAL_MS = 30 * 60 * 1000;
+const demoCleanupTimer = setInterval(() => {
+  purgeDemoRecords({ olderThanHours: 2 }).catch((err) => {
+    console.error("Scheduled demo purge failed:", err);
+  });
+}, DEMO_PURGE_INTERVAL_MS);
+if (typeof demoCleanupTimer.unref === "function") {
+  demoCleanupTimer.unref();
+}
 
 const PORT = process.env.PORT || 5000;
 

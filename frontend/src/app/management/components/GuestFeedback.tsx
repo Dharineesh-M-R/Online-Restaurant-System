@@ -3,6 +3,12 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { getApiUrl } from "@/lib/utils";
 import {
+  isDemoMode,
+  getDemoHeaders,
+  notifyDemoReadOnly,
+  handleDemoReadOnlyResponse,
+} from "@/lib/staffAuth";
+import {
   Star,
   QrCode,
   AlertTriangle,
@@ -114,6 +120,10 @@ export default function GuestFeedback() {
 
   // Toggle Resolve
   const handleToggleResolve = async (id: string, currentStatus: boolean) => {
+    if (isDemoMode()) {
+      notifyDemoReadOnly();
+      return;
+    }
     const nextResolved = !currentStatus;
     const review = reviews.find((r) => r.id === id);
     const isLow = Boolean(review && review.overall_rating <= 3);
@@ -133,9 +143,11 @@ export default function GuestFeedback() {
       setUpdatingId(id);
       const res = await fetch(`${apiUrl}/feedback/management/${id}/resolve`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify({ is_resolved: nextResolved }),
       });
+
+      await handleDemoReadOnlyResponse(res);
 
       if (!res.ok) {
         throw new Error("Failed to update resolution status");

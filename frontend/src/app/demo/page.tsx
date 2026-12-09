@@ -19,6 +19,7 @@ import {
   UtensilsCrossed,
 } from "lucide-react";
 import { getApiUrl } from "@/lib/utils";
+import { clearDemoSession } from "@/lib/staffAuth";
 
 interface DineInTableStatus {
   tableNumber: number;
@@ -160,6 +161,11 @@ export default function DemoLaunchpadPage() {
     }
   };
 
+  const handleExitDemo = () => {
+    clearDemoSession();
+    window.location.href = "https://dharineesh.vercel.app/contact";
+  };
+
   const tableOptions: DineInTableStatus[] =
     status?.dineInTables && status.dineInTables.length > 0
       ? status.dineInTables
@@ -206,15 +212,26 @@ export default function DemoLaunchpadPage() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => fetchDemoStatus(true)}
-              disabled={refreshing}
-              className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-black transition cursor-pointer shrink-0"
-            >
-              <RefreshCw size={13} className={refreshing ? "animate-spin text-orange-600" : ""} />
-              <span>{refreshing ? "Refreshing..." : "Refresh Pulse"}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
+              <button
+                type="button"
+                onClick={() => fetchDemoStatus(true)}
+                disabled={refreshing}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-black transition cursor-pointer"
+              >
+                <RefreshCw size={13} className={refreshing ? "animate-spin text-orange-600" : ""} />
+                <span>{refreshing ? "Refreshing..." : "Refresh Pulse"}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleExitDemo}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-stone-900 hover:bg-black text-white text-xs font-black transition cursor-pointer"
+              >
+                <span>Exit Demo</span>
+                <ExternalLink size={13} />
+              </button>
+            </div>
           </div>
 
           {/* Live Counters */}
@@ -340,7 +357,7 @@ export default function DemoLaunchpadPage() {
 
             <div className="space-y-2 pt-2">
               <a
-                href={`/customer/menu?table=${selectedTable}`}
+                href={`/customer/menu?table=${selectedTable}&demo=1`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full py-3 px-4 rounded-2xl bg-orange-600 hover:bg-orange-700 text-white font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition shadow-sm shadow-orange-600/20"
@@ -351,7 +368,7 @@ export default function DemoLaunchpadPage() {
               </a>
 
               <a
-                href="/customer/parcel"
+                href="/customer/parcel?demo=1"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full py-2.5 px-4 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 font-bold text-xs flex items-center justify-center gap-1.5 transition"
@@ -426,21 +443,32 @@ export default function DemoLaunchpadPage() {
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={handleResetDemoTable}
-            disabled={resetting}
-            className="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-3 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-2xl text-xs font-black uppercase tracking-wider transition cursor-pointer disabled:opacity-50"
-          >
-            {resetting ? (
-              <Loader2 size={15} className="animate-spin" />
-            ) : (
-              <RotateCcw size={15} />
-            )}
-            <span>
-              {resetting ? "Resetting..." : `Reset Demo Table #${selectedTable}`}
-            </span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleResetDemoTable}
+              disabled={resetting}
+              className="inline-flex items-center justify-center gap-2 px-4 py-3 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-2xl text-xs font-black uppercase tracking-wider transition cursor-pointer disabled:opacity-50"
+            >
+              {resetting ? (
+                <Loader2 size={15} className="animate-spin" />
+              ) : (
+                <RotateCcw size={15} />
+              )}
+              <span>
+                {resetting ? "Resetting..." : `Reset Demo Table #${selectedTable}`}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExitDemo}
+              className="inline-flex items-center justify-center gap-2 px-4 py-3 bg-stone-900 hover:bg-black text-white rounded-2xl text-xs font-black uppercase tracking-wider transition cursor-pointer"
+            >
+              <span>Exit Demo</span>
+              <ExternalLink size={14} />
+            </button>
+          </div>
         </footer>
       </div>
     </div>

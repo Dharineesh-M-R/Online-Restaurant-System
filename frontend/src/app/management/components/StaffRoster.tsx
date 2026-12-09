@@ -3,6 +3,12 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { getApiUrl } from "@/lib/utils";
 import {
+  isDemoMode,
+  getDemoHeaders,
+  notifyDemoReadOnly,
+  handleDemoReadOnlyResponse,
+} from "@/lib/staffAuth";
+import {
   Clock,
   CheckCircle2,
   AlertTriangle,
@@ -532,17 +538,25 @@ export default function StaffRoster() {
   // TAB 1 ACTIONS (Today's Desk: Live Punches & Mid-Day Breaks)
   // -------------------------------------------------------------
 
+  const blockIfDemoMode = () => {
+    if (!isDemoMode()) return false;
+    notifyDemoReadOnly();
+    return true;
+  };
+
   const handleLiveClockIn = async (staffId: string) => {
+    if (blockIfDemoMode()) return;
     try {
       const res = await fetch(`${apiUrl}/management/hr/attendance/clock-in`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify({
           staffId,
           workDate: todayDate,
           isManual: false,
         }),
       });
+      if (await handleDemoReadOnlyResponse(res)) return;
       if (res.ok) {
         showToast("Clocked in successfully!");
         fetchTodayDesk();
@@ -556,15 +570,17 @@ export default function StaffRoster() {
   };
 
   const handleLiveBreakStart = async (staffId: string) => {
+    if (blockIfDemoMode()) return;
     try {
       const res = await fetch(`${apiUrl}/management/hr/attendance/break-start`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify({
           staffId,
           workDate: todayDate,
         }),
       });
+      if (await handleDemoReadOnlyResponse(res)) return;
       if (res.ok) {
         showToast("☕ Shift paused! Mid-day break started.");
         fetchTodayDesk();
@@ -578,15 +594,17 @@ export default function StaffRoster() {
   };
 
   const handleLiveBreakEnd = async (staffId: string) => {
+    if (blockIfDemoMode()) return;
     try {
       const res = await fetch(`${apiUrl}/management/hr/attendance/break-end`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify({
           staffId,
           workDate: todayDate,
         }),
       });
+      if (await handleDemoReadOnlyResponse(res)) return;
       if (res.ok) {
         showToast("Break ended! Resumed active duty.");
         fetchTodayDesk();
@@ -600,10 +618,11 @@ export default function StaffRoster() {
   };
 
   const handleLiveClockOut = async (staffId: string, applyDefaultBreak = true) => {
+    if (blockIfDemoMode()) return;
     try {
       const res = await fetch(`${apiUrl}/management/hr/attendance/clock-out`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify({
           staffId,
           workDate: todayDate,
@@ -611,6 +630,7 @@ export default function StaffRoster() {
           applyDefaultBreak,
         }),
       });
+      if (await handleDemoReadOnlyResponse(res)) return;
       if (res.ok) {
         showToast("Clocked out successfully!");
         fetchTodayDesk();
@@ -624,6 +644,7 @@ export default function StaffRoster() {
   };
 
   const handleSaveManualPunch = async () => {
+    if (blockIfDemoMode()) return;
     const { staffId, action, workDate, defaultTime, notes, statusOverride, deductDefaultBreak, breakHours } = punchModal;
     if (!defaultTime) {
       showToast("Please enter a time value", "error");
@@ -637,7 +658,7 @@ export default function StaffRoster() {
       if (action === "clock_in") {
         const res = await fetch(`${apiUrl}/management/hr/attendance/clock-in`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...getDemoHeaders() },
           body: JSON.stringify({
             staffId,
             workDate,
@@ -646,6 +667,7 @@ export default function StaffRoster() {
             notes,
           }),
         });
+        if (await handleDemoReadOnlyResponse(res)) return;
         if (res.ok) {
           showToast("Sheet Clock-In recorded!");
           setPunchModal((p) => ({ ...p, isOpen: false }));
@@ -657,7 +679,7 @@ export default function StaffRoster() {
       } else if (action === "break_start") {
         const res = await fetch(`${apiUrl}/management/hr/attendance/break-start`, {
           method: "PATCH",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...getDemoHeaders() },
           body: JSON.stringify({
             staffId,
             workDate,
@@ -665,6 +687,7 @@ export default function StaffRoster() {
             notes,
           }),
         });
+        if (await handleDemoReadOnlyResponse(res)) return;
         if (res.ok) {
           showToast("Break start time recorded!");
           setPunchModal((p) => ({ ...p, isOpen: false }));
@@ -676,7 +699,7 @@ export default function StaffRoster() {
       } else if (action === "break_end") {
         const res = await fetch(`${apiUrl}/management/hr/attendance/break-end`, {
           method: "PATCH",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...getDemoHeaders() },
           body: JSON.stringify({
             staffId,
             workDate,
@@ -684,6 +707,7 @@ export default function StaffRoster() {
             notes,
           }),
         });
+        if (await handleDemoReadOnlyResponse(res)) return;
         if (res.ok) {
           showToast("Break ended & net break duration computed!");
           setPunchModal((p) => ({ ...p, isOpen: false }));
@@ -695,7 +719,7 @@ export default function StaffRoster() {
       } else {
         const res = await fetch(`${apiUrl}/management/hr/attendance/clock-out`, {
           method: "PATCH",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...getDemoHeaders() },
           body: JSON.stringify({
             staffId,
             workDate,
@@ -707,6 +731,7 @@ export default function StaffRoster() {
             applyDefaultBreak: deductDefaultBreak !== false,
           }),
         });
+        if (await handleDemoReadOnlyResponse(res)) return;
         if (res.ok) {
           showToast("Sheet Clock-Out recorded & net hours computed!");
           setPunchModal((p) => ({ ...p, isOpen: false }));
@@ -723,10 +748,11 @@ export default function StaffRoster() {
 
   // Quick mark status for today (Weekly off, Absent, Paid leave)
   const handleQuickStatusToday = async (staffId: string, status: "weekly_off" | "absent" | "paid_leave") => {
+    if (blockIfDemoMode()) return;
     try {
       const res = await fetch(`${apiUrl}/management/hr/attendance/manual-log`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify({
           staffId,
           workDate: todayDate,
@@ -736,6 +762,7 @@ export default function StaffRoster() {
           notes: `Marked ${status} from Today's Desk`,
         }),
       });
+      if (await handleDemoReadOnlyResponse(res)) return;
       if (res.ok) {
         showToast(`Marked as ${status.replace("_", " ")}`);
         fetchTodayDesk();
@@ -750,6 +777,7 @@ export default function StaffRoster() {
   // -------------------------------------------------------------
 
   const handleSaveRegisterRow = async (staffId: string) => {
+    if (blockIfDemoMode()) return;
     const edit = editingRows[staffId];
     if (!edit) return;
 
@@ -761,7 +789,7 @@ export default function StaffRoster() {
     try {
       const res = await fetch(`${apiUrl}/management/hr/attendance/manual-log`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify({
           staffId,
           workDate: registerDate,
@@ -772,6 +800,7 @@ export default function StaffRoster() {
           notes: edit.notes,
         }),
       });
+      if (await handleDemoReadOnlyResponse(res)) return;
       if (res.ok) {
         showToast("Register row updated successfully!");
         fetchRegister();
@@ -790,6 +819,7 @@ export default function StaffRoster() {
 
   const handleCreateAdvance = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (blockIfDemoMode()) return;
     if (!newAdvanceForm.staffId) {
       showToast("Please select an employee", "error");
       return;
@@ -804,7 +834,7 @@ export default function StaffRoster() {
       setSubmittingAdvance(true);
       const res = await fetch(`${apiUrl}/management/hr/khata`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify({
           staffId: newAdvanceForm.staffId,
           amount: amt,
@@ -813,6 +843,7 @@ export default function StaffRoster() {
           notes: newAdvanceForm.notes,
         }),
       });
+      if (await handleDemoReadOnlyResponse(res)) return;
       if (res.ok) {
         showToast("Advance logged successfully in Khata!");
         setNewAdvanceForm({
@@ -835,12 +866,15 @@ export default function StaffRoster() {
   };
 
   const handleDeleteAdvance = async (id: string, amount: number) => {
+    if (blockIfDemoMode()) return;
     if (!confirm(`Are you sure you want to delete this unsettled advance of ₹${amount}?`)) return;
 
     try {
       const res = await fetch(`${apiUrl}/management/hr/khata/${id}`, {
         method: "DELETE",
+        headers: { ...getDemoHeaders() },
       });
+      if (await handleDemoReadOnlyResponse(res)) return;
       if (res.ok) {
         showToast("Advance record removed");
         fetchKhata();
@@ -858,6 +892,7 @@ export default function StaffRoster() {
   // -------------------------------------------------------------
 
   const handleSaveStaffConfig = async (staffId: string) => {
+    if (blockIfDemoMode()) return;
     const edits = editingStaffConfig[staffId];
     if (!edits) return;
 
@@ -865,9 +900,10 @@ export default function StaffRoster() {
       setSavingConfigId(staffId);
       const res = await fetch(`${apiUrl}/management/hr/staff-config/${staffId}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify(edits),
       });
+      if (await handleDemoReadOnlyResponse(res)) return;
       if (res.ok) {
         showToast("Staff wage configuration updated!");
         fetchStaffConfigs();
@@ -889,12 +925,13 @@ export default function StaffRoster() {
   };
 
   const handleSettlePayroll = async () => {
+    if (blockIfDemoMode()) return;
     if (!settleModal.row) return;
     try {
       setSettleModal((s) => ({ ...s, isSubmitting: true }));
       const res = await fetch(`${apiUrl}/management/hr/payroll/settle`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify({
           staffId: settleModal.row.staff.id,
           payrollMonth: selectedMonth,
@@ -905,6 +942,7 @@ export default function StaffRoster() {
           notes: settleModal.notes,
         }),
       });
+      if (await handleDemoReadOnlyResponse(res)) return;
       if (res.ok) {
         showToast(`Settled salary for ${settleModal.row.staff.name} as PAID!`);
         setSettleModal({
@@ -996,6 +1034,7 @@ export default function StaffRoster() {
   // Handle Add Staff
   const handleCreateStaff = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (blockIfDemoMode()) return;
     if (!newStaffForm.name.trim()) {
       showToast("Please enter staff member's name", "error");
       return;
@@ -1004,9 +1043,10 @@ export default function StaffRoster() {
     try {
       const res = await fetch(`${apiUrl}/management/staff`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify(newStaffForm),
       });
+      if (await handleDemoReadOnlyResponse(res)) return;
       if (res.ok) {
         showToast("New staff profile created!");
         setShowAddStaffModal(false);
@@ -1089,13 +1129,15 @@ export default function StaffRoster() {
   };
 
   const handleToggleStaffActive = async (staff: StaffConfig) => {
+    if (blockIfDemoMode()) return;
     const newActive = !staff.is_active;
     try {
       const res = await fetch(`${apiUrl}/management/hr/staff/${staff.id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify({ is_active: newActive }),
       });
+      if (await handleDemoReadOnlyResponse(res)) return;
       if (res.ok) {
         showToast(`Staff member marked as ${newActive ? "Active" : "Inactive"}`);
         fetchStaffConfigs();
@@ -1125,6 +1167,7 @@ export default function StaffRoster() {
 
   const handleSaveEditStaff = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (blockIfDemoMode()) return;
     if (!editStaffModal.name.trim()) {
       showToast("Name is required", "error");
       return;
@@ -1142,7 +1185,7 @@ export default function StaffRoster() {
       setEditStaffModal((prev) => ({ ...prev, isSubmitting: true }));
       const res = await fetch(`${apiUrl}/management/hr/staff/${editStaffModal.staffId}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify({
           name: editStaffModal.name.trim(),
           employee_id: editStaffModal.employee_id.trim().toUpperCase(),
@@ -1153,6 +1196,7 @@ export default function StaffRoster() {
         }),
       });
 
+      if (await handleDemoReadOnlyResponse(res)) return;
       if (res.ok) {
         showToast("Employee profile and credentials updated!");
         setEditStaffModal((prev) => ({ ...prev, isOpen: false }));

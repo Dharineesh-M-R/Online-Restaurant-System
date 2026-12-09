@@ -41,7 +41,7 @@ import { useRouter } from "next/navigation";
 import StaffRouteGuard from "@/components/StaffRouteGuard";
 import { getApiUrl, sortMenuItems } from "@/lib/utils";
 import { PollGuard } from "@/lib/pollGuard";
-import { getStaffAuth, clearStaffAuth } from "@/lib/staffAuth";
+import { getStaffAuth, clearStaffAuth, getDemoHeaders } from "@/lib/staffAuth";
 
 interface ReadyItem {
   id: string;
@@ -435,7 +435,7 @@ export default function WaiterDashboard() {
     try {
       const res = await fetch(`${apiUrl}/admin/waiter/create-sub-tab`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify({
           tableNumber: selectedTable,
           tabName: newPartyName.trim() || undefined,
@@ -495,7 +495,7 @@ export default function WaiterDashboard() {
     try {
       const res = await fetch(`${apiUrl}/admin/waiter/punch-order`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify({
           sessionId: activeSessionId,
           tableNumber: selectedTable,
@@ -662,7 +662,7 @@ export default function WaiterDashboard() {
       const waiterDbId = currentStaff?.id || getStaffAuth()?.dbId || null;
       const res = await fetch(`${apiUrl}/admin/waiter/place-order`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify({
           tableNumber: selectedTable,
           sessionId: activeSessionId,

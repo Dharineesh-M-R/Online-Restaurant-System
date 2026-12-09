@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { formatCustomerPhone, getApiUrl } from "@/lib/utils";
+import { getDemoHeaders } from "@/lib/staffAuth";
 
 export default function BillPage() {
   const { placedServes, isLoaded, tableNumber, sessionId, sessionStatus, customerPhone, markSessionBilled } = useCart();
@@ -72,7 +73,7 @@ export default function BillPage() {
     try {
       const res = await fetch(`${apiUrl}/feedback`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify({
           source: "bill_request",
           sessionId,
@@ -131,7 +132,7 @@ export default function BillPage() {
     try {
       const res = await fetch(`${apiUrl}/sessions/${sessionId}/bill`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify({ paymentMethod: method }),
       });
 
