@@ -1,5 +1,6 @@
 import express from "express";
 import supabase from "../supabase.js";
+import { isDemoRequest } from "../middleware/demoGuard.js";
 
 const router = express.Router();
 
@@ -208,7 +209,8 @@ router.get("/", async (req, res) => {
         table_number: table,
         status: "active",
         cart_items: [],
-        tab_name: "Main"
+        tab_name: "Main",
+        is_demo: isDemoRequest(req),
       }]);
 
     if (insertError) throw insertError;
@@ -372,13 +374,15 @@ router.post("/:sessionId/orders", async (req, res) => {
   try {
     const { data: session, error: sessionErr } = await supabase
       .from("table_sessions")
-      .select("table_number, customer_phone")
+      .select("table_number, customer_phone, is_demo")
       .eq("session_id", sessionId)
       .neq("status", "completed")
       .neq("status", "cancelled") 
       .single();
       
     if (sessionErr) throw sessionErr;
+
+    const orderIsDemo = isDemoRequest(req) || Boolean(session?.is_demo);
 
     const { data: tableInfo, error: tableErr } = await supabase
       .from("tables")
@@ -429,6 +433,7 @@ router.post("/:sessionId/orders", async (req, res) => {
           serve_count: 1,
           order_status: "pending",
           customer_phone: resolvedPhone,
+          is_demo: orderIsDemo,
         }])
         .select("id")
         .single();

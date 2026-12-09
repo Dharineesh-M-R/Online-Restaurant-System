@@ -2,6 +2,12 @@
 
 import { useState, useEffect, useRef } from "react";
 import { getApiUrl } from "@/lib/utils";
+import {
+  isDemoMode,
+  getDemoHeaders,
+  notifyDemoReadOnly,
+  handleDemoReadOnlyResponse,
+} from "@/lib/staffAuth";
 import { PollGuard } from "@/lib/pollGuard";
 import {
   Search,
@@ -179,6 +185,10 @@ export default function MenuEditor() {
   }, [apiUrl]);
 
   const toggleStock = async (id: string, currentStatus: boolean) => {
+    if (isDemoMode()) {
+      notifyDemoReadOnly();
+      return;
+    }
     menuGuardRef.current.beginMutation();
     setMenuItems((prev) =>
       prev.map((item) =>
@@ -188,9 +198,10 @@ export default function MenuEditor() {
     try {
       const res = await fetch(`${apiUrl}/management/menu/${id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify({ is_available: !currentStatus }),
       });
+      await handleDemoReadOnlyResponse(res);
       if (!res.ok) throw new Error("Failed to update stock");
     } catch (err) {
       console.error("Failed to update stock", err);
@@ -205,12 +216,20 @@ export default function MenuEditor() {
   };
 
   const deleteMenuItem = async (id: string) => {
+    if (isDemoMode()) {
+      notifyDemoReadOnly();
+      return;
+    }
     if (!confirm("Are you sure you want to permanently delete this menu item?")) return;
     const previousItems = menuItems;
     menuGuardRef.current.beginMutation();
     setMenuItems((prev) => prev.filter((item) => item.id !== id));
     try {
-      const res = await fetch(`${apiUrl}/management/menu/${id}`, { method: "DELETE" });
+      const res = await fetch(`${apiUrl}/management/menu/${id}`, {
+        method: "DELETE",
+        headers: { ...getDemoHeaders() },
+      });
+      await handleDemoReadOnlyResponse(res);
       if (!res.ok) throw new Error("Failed to delete menu item");
     } catch (err) {
       console.error("Failed to delete", err);
@@ -224,6 +243,11 @@ export default function MenuEditor() {
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (isDemoMode()) {
+      notifyDemoReadOnly();
+      e.target.value = "";
+      return;
+    }
 
     if (file.size > 5 * 1024 * 1024) {
       setImageUploadError("File size exceeds 5MB limit.");
@@ -239,12 +263,13 @@ export default function MenuEditor() {
         const base64 = reader.result as string;
         const res = await fetch(`${apiUrl}/management/menu/upload-image`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...getDemoHeaders() },
           body: JSON.stringify({
             image: base64,
             contentType: file.type || "image/jpeg",
           }),
         });
+        await handleDemoReadOnlyResponse(res);
 
         const data = await res.json();
         if (res.ok && data.image_url) {
@@ -269,6 +294,10 @@ export default function MenuEditor() {
 
   // Category Manager Handlers
   const handleMoveCategory = async (index: number, direction: "up" | "down") => {
+    if (isDemoMode()) {
+      notifyDemoReadOnly();
+      return;
+    }
     const targetIndex = direction === "up" ? index - 1 : index + 1;
     if (targetIndex < 0 || targetIndex >= categories.length) return;
 
@@ -288,9 +317,10 @@ export default function MenuEditor() {
     try {
       const res = await fetch(`${apiUrl}/management/categories/reorder`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify({ orders: payload }),
       });
+      await handleDemoReadOnlyResponse(res);
       if (!res.ok) throw new Error("Failed to reorder categories");
     } catch (err) {
       console.error("Failed to reorder categories", err);
@@ -302,6 +332,10 @@ export default function MenuEditor() {
 
   const handleAddCategory = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isDemoMode()) {
+      notifyDemoReadOnly();
+      return;
+    }
     if (!newCategoryName.trim()) return;
     setCategoryActionLoading(true);
     setCategoryError(null);
@@ -309,9 +343,10 @@ export default function MenuEditor() {
     try {
       const res = await fetch(`${apiUrl}/management/categories`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify({ name: newCategoryName.trim() }),
       });
+      await handleDemoReadOnlyResponse(res);
       const data = await res.json();
       if (res.ok) {
         setCategories((prev) => [...prev, data.category]);
@@ -328,6 +363,10 @@ export default function MenuEditor() {
   };
 
   const handleRenameCategory = async (id: string, name: string) => {
+    if (isDemoMode()) {
+      notifyDemoReadOnly();
+      return;
+    }
     if (!name.trim()) return;
     const previousCategories = categories;
     menuGuardRef.current.beginMutation();
@@ -337,9 +376,10 @@ export default function MenuEditor() {
     try {
       const res = await fetch(`${apiUrl}/management/categories/${id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify({ name: name.trim() }),
       });
+      await handleDemoReadOnlyResponse(res);
       if (res.ok) {
         setEditingCategory(null);
       } else {
@@ -354,13 +394,19 @@ export default function MenuEditor() {
   };
 
   const handleDeleteCategory = async (id: string, name: string) => {
+    if (isDemoMode()) {
+      notifyDemoReadOnly();
+      return;
+    }
     if (!confirm(`Are you sure you want to delete category "${name}"?`)) return;
     setCategoryError(null);
     menuGuardRef.current.beginMutation();
     try {
       const res = await fetch(`${apiUrl}/management/categories/${id}`, {
         method: "DELETE",
+        headers: { ...getDemoHeaders() },
       });
+      await handleDemoReadOnlyResponse(res);
       const data = await res.json();
       if (res.ok) {
         setCategories((prev) => prev.filter((c) => c.id !== id));
@@ -426,6 +472,10 @@ export default function MenuEditor() {
   // Save Dish
   const handleSaveMenu = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isDemoMode()) {
+      notifyDemoReadOnly();
+      return;
+    }
     const isEdit = !!editingItem;
     const url = isEdit
       ? `${apiUrl}/management/menu/${editingItem.id}`
@@ -459,9 +509,11 @@ export default function MenuEditor() {
 
       const res = await fetch(url, {
         method: isEdit ? "PATCH" : "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify(payload),
       });
+
+      if (await handleDemoReadOnlyResponse(res)) return;
 
       if (res.ok) {
         const data = await res.json();

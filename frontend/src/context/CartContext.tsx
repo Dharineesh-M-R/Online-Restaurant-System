@@ -22,6 +22,7 @@ import {
   getOrCreateDeviceId,
 } from "../lib/utils";
 import { PollGuard } from "../lib/pollGuard";
+import { getDemoHeaders, setDemoMode } from "../lib/staffAuth";
 import RouteGuard from "../components/RouteGuard";
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
@@ -31,6 +32,7 @@ function CartProviderInner({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const urlTable = searchParams.get("table");
   const urlSession = searchParams.get("session");
+  const urlDemo = searchParams.get("demo");
 
   const apiUrl = getApiUrl();
 
@@ -103,6 +105,10 @@ function CartProviderInner({ children }: { children: ReactNode }) {
 
   // --- 1. INITIALIZE SESSION ---
   useEffect(() => {
+    if (urlDemo === "1") {
+      setDemoMode("Customer");
+    }
+
     if (isParcelLandingPage) {
       setSessionConflict(null);
       setIsLoaded(true);
@@ -159,7 +165,7 @@ function CartProviderInner({ children }: { children: ReactNode }) {
       try {
         const sessionQuery = urlSession ? `&session=${urlSession}` : "";
         const res = await fetch(`${apiUrl}/sessions?table=${activeTable}${sessionQuery}`, {
-          headers: { "x-device-id": deviceId },
+          headers: { "x-device-id": deviceId, ...getDemoHeaders() },
         });
 
         if (res.status === 409) {
@@ -205,7 +211,7 @@ function CartProviderInner({ children }: { children: ReactNode }) {
     };
 
     initializeSession();
-  }, [urlTable, urlSession, apiUrl, isParcelLandingPage]);
+  }, [urlTable, urlSession, urlDemo, apiUrl, isParcelLandingPage]);
 
   // --- 2. GLOBAL POLLING ---
   useEffect(() => {
@@ -302,6 +308,7 @@ function CartProviderInner({ children }: { children: ReactNode }) {
         headers: {
           "Content-Type": "application/json",
           "x-device-id": getOrCreateDeviceId(),
+          ...getDemoHeaders(),
         },
         body: JSON.stringify({ cart: newCart }),
       });
@@ -535,6 +542,7 @@ function CartProviderInner({ children }: { children: ReactNode }) {
         headers: {
           "Content-Type": "application/json",
           "x-device-id": getOrCreateDeviceId(),
+          ...getDemoHeaders(),
         },
         body: JSON.stringify({
           ...newServe,
@@ -579,7 +587,7 @@ function CartProviderInner({ children }: { children: ReactNode }) {
     try {
       await fetch(`${apiUrl}/sessions/${sessionId}/cancel`, {
         method: "POST",
-        headers: { "x-device-id": getOrCreateDeviceId() },
+        headers: { "x-device-id": getOrCreateDeviceId(), ...getDemoHeaders() },
       });
       clearCart();
     } catch (error) {

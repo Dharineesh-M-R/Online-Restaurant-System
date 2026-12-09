@@ -1,5 +1,6 @@
 import express from "express";
 import supabase from "../supabase.js";
+import { isDemoRequest } from "../middleware/demoGuard.js";
 
 const router = express.Router();
 
@@ -29,6 +30,7 @@ router.post("/", async (req, res) => {
     let resolvedOrderId = null;
     let resolvedWaiterId = null;
     let resolvedTableNumber = tableNumber ? parseInt(tableNumber, 10) : null;
+    let resolvedIsDemo = isDemoRequest(req);
 
     // 2. If sessionId is provided, check for duplicate submission
     if (sessionId) {
@@ -46,13 +48,24 @@ router.post("/", async (req, res) => {
 
       // Auto-attribute order and waiter from active session
       try {
-        const { data: orderData } = await supabase
-          .from("orders")
-          .select("id, waiter_id, table_id, tables(table_number)")
-          .eq("session_id", sessionId)
-          .order("created_at", { ascending: false })
-          .limit(1)
-          .maybeSingle();
+        const [{ data: sessData }, { data: orderData }] = await Promise.all([
+          supabase
+            .from("table_sessions")
+            .select("is_demo")
+            .eq("session_id", sessionId)
+            .maybeSingle(),
+          supabase
+            .from("orders")
+            .select("id, waiter_id, table_id, is_demo, tables(table_number)")
+            .eq("session_id", sessionId)
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle(),
+        ]);
+
+        if (sessData?.is_demo || orderData?.is_demo) {
+          resolvedIsDemo = true;
+        }
 
         if (orderData) {
           resolvedOrderId = orderData.id;
@@ -82,6 +95,7 @@ router.post("/", async (req, res) => {
       customer_name: customerName ? String(customerName).trim() : null,
       customer_phone: customerPhone ? String(customerPhone).trim() : null,
       is_resolved: false,
+      is_demo: resolvedIsDemo,
     };
 
     const { data: newFeedback, error: insertErr } = await supabase

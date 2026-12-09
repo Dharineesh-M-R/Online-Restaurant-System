@@ -19,6 +19,8 @@ import {
   Smile,
   Send,
 } from "lucide-react";
+import { getApiUrl } from "@/lib/utils";
+import { getDemoHeaders, setDemoMode } from "@/lib/staffAuth";
 
 const POSITIVE_TAGS = [
   "Delicious Food",
@@ -50,6 +52,7 @@ const RATING_DESCRIPTIONS: Record<number, { title: string; subtitle: string }> =
 function FeedbackFormContent() {
   const searchParams = useSearchParams();
   const queryTable = searchParams.get("table");
+  const isDemoQuery = searchParams.get("demo") === "1";
 
   const [tableNumber, setTableNumber] = useState<string>(queryTable || "");
   const [overallRating, setOverallRating] = useState<number>(5);
@@ -70,7 +73,13 @@ function FeedbackFormContent() {
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+  const apiUrl = getApiUrl();
+
+  useEffect(() => {
+    if (isDemoQuery) {
+      setDemoMode("Customer");
+    }
+  }, [isDemoQuery]);
 
   useEffect(() => {
     if (queryTable) {
@@ -97,7 +106,7 @@ function FeedbackFormContent() {
     try {
       const res = await fetch(`${apiUrl}/feedback`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...getDemoHeaders() },
         body: JSON.stringify({
           source: "qr_standee",
           tableNumber: tableNumber ? parseInt(tableNumber, 10) : null,

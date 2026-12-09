@@ -23,7 +23,11 @@ import StaffRoster from "./components/StaffRoster";
 import GuestFeedback from "./components/GuestFeedback";
 import TableManager from "./components/TableManager";
 import StaffRouteGuard from "@/components/StaffRouteGuard";
-import { clearStaffAuth } from "@/lib/staffAuth";
+import {
+  clearStaffAuth,
+  DEMO_READONLY_EVENT,
+  DEMO_READ_ONLY_MESSAGE,
+} from "@/lib/staffAuth";
 
 const NAV_ITEMS = [
   { id: "billing", icon: Receipt, label: "Billing & Revenue", shortTitle: "Billing History & Financials" },
@@ -37,6 +41,22 @@ const NAV_ITEMS = [
 export default function ManagementDashboard() {
   const [activeTab, setActiveTab] = useState("dashboard");
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [demoToast, setDemoToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const handleDemoReadOnly = (e: Event) => {
+      const custom = e as CustomEvent<{ message?: string }>;
+      setDemoToast(custom.detail?.message || DEMO_READ_ONLY_MESSAGE);
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => setDemoToast(null), 3200);
+    };
+    window.addEventListener(DEMO_READONLY_EVENT, handleDemoReadOnly);
+    return () => {
+      window.removeEventListener(DEMO_READONLY_EVENT, handleDemoReadOnly);
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
   const router = useRouter();
 
   useEffect(() => {
@@ -273,6 +293,19 @@ export default function ManagementDashboard() {
         </div>
 
       </main>
+
+      {demoToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 right-5 z-[120] flex items-center gap-2.5 rounded-2xl border border-amber-400/50 bg-stone-950 px-4 py-3 text-xs font-bold text-amber-200 shadow-2xl"
+        >
+          <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-amber-400/20 text-amber-300 text-[11px]">
+            !
+          </span>
+          <span>{demoToast}</span>
+        </div>
+      )}
 
     </div>
     </StaffRouteGuard>

@@ -1,5 +1,6 @@
 import express from "express";
 import supabase from "../supabase.js";
+import { isDemoRequest } from "../middleware/demoGuard.js";
 
 const router = express.Router();
 
@@ -746,7 +747,8 @@ router.post("/create-sub-tab", async (req, res) => {
         status: "active",
         cart_items: [],
         tab_name: finalTabName,
-        assigned_waiter_id: waiterId || null
+        assigned_waiter_id: waiterId || null,
+        is_demo: isDemoRequest(req),
       }])
       .select()
       .single();
@@ -789,7 +791,7 @@ router.post("/place-order", async (req, res) => {
     if (passedSessionId) {
       const { data: s } = await supabase
         .from("table_sessions")
-        .select("session_id, customer_phone")
+        .select("session_id, customer_phone, is_demo")
         .eq("session_id", passedSessionId)
         .neq("status", "completed")
         .neq("status", "cancelled")
@@ -800,7 +802,7 @@ router.post("/place-order", async (req, res) => {
     if (!session) {
       const { data: activeSession } = await supabase
         .from("table_sessions")
-        .select("session_id, customer_phone")
+        .select("session_id, customer_phone, is_demo")
         .eq("table_number", Number(tableNumber))
         .neq("status", "completed")
         .neq("status", "cancelled")
@@ -809,6 +811,8 @@ router.post("/place-order", async (req, res) => {
         .maybeSingle();
       session = activeSession;
     }
+
+    const requestIsDemo = isDemoRequest(req);
 
     // Auto-create session if the table was completely empty
     if (!session) {
@@ -822,10 +826,13 @@ router.post("/place-order", async (req, res) => {
           cart_items: [],
           tab_name: "Main",
           customer_phone: incomingPhone,
+          is_demo: requestIsDemo,
         }
       ]);
-      session = { session_id: newSessionId, customer_phone: incomingPhone };
+      session = { session_id: newSessionId, customer_phone: incomingPhone, is_demo: requestIsDemo };
     }
+
+    const orderIsDemo = requestIsDemo || Boolean(session?.is_demo);
 
     // Ensure physical table is marked occupied
     const { data: tableData } = await supabase
@@ -880,6 +887,7 @@ router.post("/place-order", async (req, res) => {
         serve_count: 1,
         order_status: "preparing",
         customer_phone: resolvedPhone,
+        is_demo: orderIsDemo,
       }]).select("id").single();
 
       if (newOrderErr) throw newOrderErr;
@@ -957,6 +965,13 @@ router.post("/punch-order", async (req, res) => {
       .limit(1)
       .maybeSingle();
 
+    const { data: parentSess } = await supabase
+      .from("table_sessions")
+      .select("is_demo")
+      .eq("session_id", sessionId)
+      .maybeSingle();
+    const punchIsDemo = isDemoRequest(req) || Boolean(parentSess?.is_demo);
+
     if (!activeOrder) {
       const { data: newOrder, error: newOrderErr } = await supabase
         .from("orders")
@@ -966,7 +981,8 @@ router.post("/punch-order", async (req, res) => {
           order_status: "preparing",
           waiter_id: waiterId || null,
           serve_count: 1,
-          total_amount: orderTotal
+          total_amount: orderTotal,
+          is_demo: punchIsDemo,
         }])
         .select("id, serve_count, total_amount")
         .single();

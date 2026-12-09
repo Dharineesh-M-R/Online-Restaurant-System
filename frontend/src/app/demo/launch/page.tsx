@@ -5,13 +5,13 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { AlertCircle, ArrowLeft, Loader2, ShieldCheck } from "lucide-react";
 import { getApiUrl } from "@/lib/utils";
-import { setStaffSessionStorage } from "@/lib/staffAuth";
+import { setDemoMode, setStaffSessionStorage } from "@/lib/staffAuth";
 
-const ROLE_CONFIG: Record<string, { path: string; label: string }> = {
-  waiter: { path: "/waiter", label: "Waiter Floor POS" },
-  kitchen: { path: "/kitchen", label: "Kitchen Display (KDS)" },
-  billing: { path: "/billing", label: "Cashier Billing Desk" },
-  manager: { path: "/management", label: "Executive Management" },
+const ROLE_CONFIG: Record<string, { path: string; label: string; bannerLabel: string }> = {
+  waiter: { path: "/waiter", label: "Waiter Floor POS", bannerLabel: "Waiter POS" },
+  kitchen: { path: "/kitchen", label: "Kitchen Display (KDS)", bannerLabel: "Kitchen KDS" },
+  billing: { path: "/billing", label: "Cashier Billing Desk", bannerLabel: "Cashier Desk" },
+  manager: { path: "/management", label: "Executive Management", bannerLabel: "Manager (Read-Only)" },
 };
 
 function DemoLauncherInner() {
@@ -45,6 +45,7 @@ function DemoLauncherInner() {
 
         if (cancelled) return;
         setStaffSessionStorage(data);
+        setDemoMode(config.bannerLabel);
         router.replace(config.path);
       } catch (err: any) {
         if (!cancelled) {
